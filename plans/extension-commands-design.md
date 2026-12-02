@@ -5,9 +5,9 @@
 erseco (issue #224, replacing closed PR #149 for CodeSnippets) asks that active Omeka S modules can
 ship their own omeka-s-cli commands, WP-CLI style, so omeka-s-cli stays module-agnostic. His proposal
 (modules extend `OSC\Commands\AbstractCommand`) would turn our internal base class, and through it
-adhocore/cli, into a public API. We want a simple, elegant public API that hides adhocore, and we use the
-occasion to clean up the command base the reporter design (`plans/reporter-extraction-design.md`)
-already started on.
+adhocore/cli, into a public API. The goal is a simple, elegant public API that hides adhocore; the work
+is also the occasion to clean up the command base, building on a reporter refactor that was already
+planned.
 
 Outcome: a module declares command classes in its config; when the module is active the commands
 appear in `omeka-s-cli`, with help, global options and our message/data output, without changes to
@@ -51,11 +51,13 @@ commands and the Modules docs page), not "custom commands" (vague). The config k
 Four steps, each useful and mergeable on its own, in this order.
 
 ### Step 1: Reporter, messages to stderr
-Execute `plans/reporter-extraction-design.md` as written, plus one deliberate, user-visible change
+Extract the verbosity-aware message helpers (`note`, `info`, `warn`, `ok`, `error`, `section`, …) from
+`AbstractCommand` into a small `Reporter` class that commands and orchestrators such as `BlueprintApplier`
+use (a pure refactor, designed separately), plus one deliberate, user-visible change
 (no v1 yet, so allowed): the `Reporter` writes every message (`note/info/warn/ok/error/section/heading/
 debug`) to **stderr**. Data (`echo()`, `outputFormatted()`, raw writes) stays on stdout.
 - Audit commands that print data through a message helper; move that data to `echo()`/`outputFormatted()`.
-- *My call:* `--json`/`--table`/`--csv`/`--env` keep implying quiet (`beQuiet()`), so the AGENTS.md output
+- *Proposed:* `--json`/`--table`/`--csv`/`--env` keep implying quiet (`beQuiet()`), so the AGENTS.md output
   rule and the tests that expect silence under `--json` stay as they are; only the stream changes.
 - Remove the `warnExport()` workaround in `src/Commands/Resource/ExportCommand.php`.
 - Update tests that assert messages on stdout (`tests/integration.sh` `assert_output_*`,
@@ -86,7 +88,7 @@ The bootstrap is the line between the two classes.
   elevated instance (`src/Commands/User/*`, `Vocabulary/DeleteCommand`, …); `BlueprintExporter`
   (`exportSites()`) must get its elevation from the context instead.
 
-**API classes depend on the instance** (user's decision): `ModuleApi`, `ThemeApi`, `SiteApi` take an
+**API classes depend on the instance** (decided): `ModuleApi`, `ThemeApi`, `SiteApi` take an
 `OmekaInstance` in the constructor (they need a bootstrapped Omeka; holding an instance says so) and ask it
 for the service manager. Domain base commands get protected `moduleApi()`/`themeApi()`/`siteApi()`
 (`AbstractModuleCommand`, `AbstractThemeCommand`, `AbstractSiteCommand`; other callers construct directly).
@@ -96,7 +98,7 @@ its object; current callers reload and read through the same object, so per-use 
 
 ### Step 3: the contracts package, the output enum, the internal adapter
 
-#### 3a. Contracts package (user's decision: interfaces only)
+#### 3a. Contracts package (decided: interfaces only)
 A separate Composer package, published on Packagist from its own small repository (Packagist needs a
 `composer.json` at a repository root; a folder in this repo would need a subtree-split action). Working
 names: package `ghentcdh/omeka-s-cli-extension`, namespace `OSC\Extension` (under `OSC\`, so the existing
@@ -307,7 +309,7 @@ Contract notes:
   has `$eol` parameters defaulting to false; the builder picks a thin wrapper or a changed default).
 - The output logic of `AbstractCommand::outputFormatted()` moves into an internal `Output` implementation
   (like the Reporter), used by both `AbstractCommand` and extension commands.
-- **Built-ins move to `OutputFormat` too** (user's decision): `AbstractCommand` gets
+- **Built-ins move to `OutputFormat` too** (decided): `AbstractCommand` gets
   `outputFormats(OutputFormat …)`, `outputFormat(OutputFormat $default)` and
   `outputFormatted(…, OutputFormat)`; `optionJson()`/`optionTable()`/`optionCSV()`/`optionEnv()` and
   `getOutputFormat()` go (~50 declarations, ~24 call sites, direct `values()['json']` reads included).
@@ -337,7 +339,7 @@ extension command meets adhocore.
   a built-in can be ported later, one at a time, if an internal context is ever added.
 
 ### Step 4: discovery
-Declared in a module's `config/module.config.php` (user's decision on the key):
+Declared in a module's `config/module.config.php` (decided on the key):
 ```php
 'omeka_s_cli' => ['commands' => [\CodeSnippets\Cli\ListCommand::class, /* … */]],
 ```
@@ -349,7 +351,7 @@ When (follows WP-CLI, which also loads WordPress for help and unknown commands a
 - `argv[1]` is not a built-in: find the instance through `OmekaContext` (pre-read `-b`/`--base-path` from
   argv, since adhocore picks the command before parsing options), bootstrap, register extension commands,
   then dispatch; still unknown → the usual "command not found".
-- Plain `omeka-s-cli` / `--help` (command list) inside an instance (user's decision): best effort,
+- Plain `omeka-s-cli` / `--help` (command list) inside an instance (decided): best effort,
   bootstrap and list extension commands too; if Omeka S can't start (not installed, DB unreachable) show the
   built-in list silently. Outside an instance: unchanged. Check that an unreachable database does not hang
   the list on a long connect timeout.
@@ -363,29 +365,29 @@ Bootstrap only for discovery when needed (summary):
 | plain `omeka-s-cli` / `--help` inside an instance | yes, best effort; fallback: built-in list |
 | the same outside an instance | no |
 
-Opt-out (user's decision: both forms): `--skip-extensions`, with `OMEKA_S_CLI_SKIP_EXTENSIONS=1` as its
+Opt-out (decided: both forms): `--skip-extensions`, with `OMEKA_S_CLI_SKIP_EXTENSIONS=1` as its
 default (same pattern as `--offline` / `OMEKA_S_CLI_OFFLINE`); pre-read from argv like `--base-path`. When
 set, rows 2 and 3 never bootstrap. For troubleshooting a module whose command class has a PHP fatal error
 (which can't be caught and would otherwise break the command list and every non-built-in name).
 
-Names (user's decision): an extension command may not use a prefix (the part before `:`) that a built-in
+Names (decided): an extension command may not use a prefix (the part before `:`) that a built-in
 command uses (`module:`, `core:`, `item:`, …, derived from the registered built-ins, not a hard-coded
 list). Documented for authors; a future built-in under a new prefix can still clash, which is rare.
 
-Broken declarations (user's decision: warn and skip): class missing, does not implement
+Broken declarations (decided: warn and skip): class missing, does not implement
 `OSC\Extension\Command`, constructor or `configure()` throws, reserved prefix, or name already taken (by an
 earlier module) → a warning naming module and class, that command left out, everything else works.
 Never override.
-- *My call:* discovery does not print; it returns its warnings and the `Application` prints them after the
+- *Proposed:* discovery does not print; it returns its warnings and the `Application` prints them after the
   command is parsed, at that command's verbosity (like `reportRepositoryWarnings()`), so `--quiet` and the
   format options silence them.
 
 Unknown name while Omeka S can't start (not inside an instance, not installed, DB unreachable).
-*My call:* report the usual "command not found", plus one line saying extension commands could not be loaded
+*Proposed:* report the usual "command not found", plus one line saying extension commands could not be loaded
 and why (so `modul:list` with the DB down is a plain typo error, not a bootstrap failure, and a real module
 command isn't silently "not found").
 
-Class loading. *My call:* load the contracts (`OSC\Extension\*`) before bootstrapping, so a module that
+Class loading. *Proposed:* load the contracts (`OSC\Extension\*`) before bootstrapping, so a module that
 wrongly bundles the package in its own `vendor/` (Composer prepends its autoloader) can't swap in another
 version. Author docs: the package is a `require-dev` dependency only.
 
@@ -420,7 +422,7 @@ Method names on `OmekaContext`, the internal class names (adapter, `Definition`/
 implementations) and their location, how the Reporter gets its stderr stream and one-line calls, the
 test module's name, doc page structure.
 
-## API version check (user's decision)
+## API version check (decided)
 Optional per module: `'omeka_s_cli' => ['api' => '^1.1', 'commands' => [...]]`, a Composer constraint on
 the contracts package version. Discovery compares it with the bundled package version (e.g. via
 `Composer\InstalledVersions`, or a version constant if that proves unreliable in the PHAR; builder's
@@ -443,15 +445,6 @@ confirmed: package `ghentcdh/omeka-s-cli-extension`, namespace `OSC\Extension`.
 | Modules work in the web UI without the CLI | yes (config holds class-name strings; command classes never load there) |
 | `OMEKA_S_CLI` constant | existing `OMEKA_S_CLI_VERSION` documented instead |
 
-## Next steps after approval
-1. Save this design as `plans/extension-commands-design.md` (superseding the uncommitted
-   `plans/module-commands-discussion.md`, which is removed), update the memory note.
-2. Create branch `plan/extension-commands` from `main`, commit only `plans/extension-commands-design.md`
-   (explicit user request; other plans stay uncommitted), push.
-3. Draft the reply on #224 and show it to the user before posting: thanks + link to the design on the
-   branch, the example extension command, a short bullet list of the benefits (stable interfaces-only
-   package with autocompletion, no adhocore/PHAR pitfalls, clean stdout/stderr, built-ins never bootstrap
-   for discovery, warn-and-skip robustness, opt-out, version check), and that everything, naming
-   included, is open for discussion. Post only after the user approves the text.
-4. Later: implementation plans with superpowers:writing-plans, one per step; create the contracts
-   repository when step 3 starts.
+## Next steps
+1. Feedback on this design in issue #224.
+2. Implementation plans, one per step; the contracts repository is created when step 3 starts.
