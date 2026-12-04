@@ -57,8 +57,11 @@ use (a pure refactor, designed separately), plus one deliberate, user-visible ch
 (no v1 yet, so allowed): the `Reporter` writes every message (`note/info/warn/ok/error/section/heading/
 debug`) to **stderr**. Data (`echo()`, `outputFormatted()`, raw writes) stays on stdout.
 - Audit commands that print data through a message helper; move that data to `echo()`/`outputFormatted()`.
-- *Proposed:* `--json`/`--table`/`--csv`/`--env` keep implying quiet (`beQuiet()`), so the AGENTS.md output
-  rule and the tests that expect silence under `--json` stay as they are; only the stream changes.
+- Decided (after feedback in #224): `--json`/`--table`/`--csv`/`--env` no longer imply quiet. They called
+  `beQuiet()` only to keep stdout clean, which stderr now does; only `-q` silences messages, so warnings
+  stay visible in scripts and CI. Rewrite the AGENTS.md output rule ("`--quiet`/`--json` silence info and
+  warnings") and check tests and docs scripts that capture stderr together with stdout (`2>&1`) under a
+  format option.
 - Remove the `warnExport()` workaround in `src/Commands/Resource/ExportCommand.php`.
 - Update tests that assert messages on stdout (`tests/integration.sh` `assert_output_*`,
   `docs/examples/*.sh`), and the docs where they describe output.
@@ -137,8 +140,8 @@ interface Command
 interface Definition
 {
     /**
-     * The command name as typed, e.g. 'code-snippet:list'. The prefix before ':' must not be one that
-     * omeka-s-cli's own commands use (module:, core:, item:, …).
+     * The command name as typed, always 'prefix:name', e.g. 'code-snippet:list'. The prefix must not be
+     * one that omeka-s-cli's own commands use (module:, core:, item:, …).
      */
     public function name(string $name): static;
 
@@ -285,9 +288,9 @@ final class ListCommand implements Command
             ->get('CodeSnippets\Manager')   // illustrative service name
             ->all($input->value('activeOnly'));
         if (!$snippets) {
-            $context->reporter()->warn('No snippets found.');
-            return 0;
+            $context->reporter()->warn('No snippets found.');   // stderr
         }
+        // always output the result, so `-j` gives [] rather than nothing
         $context->output()->formatted($snippets, OutputFormat::Table);
         return 0;
     }
@@ -343,8 +346,14 @@ Declared in a module's `config/module.config.php` (decided on the key):
 ```php
 'omeka_s_cli' => ['commands' => [\CodeSnippets\Cli\ListCommand::class, /* … */]],
 ```
-Omeka merges only active modules' config, so `Config['omeka_s_cli']['commands']` holds exactly the active
-modules' commands; their classes autoload through Omeka's module autoloader (`AbstractModule::getAutoloaderConfig()`).
+Read per module, not from the merged `Config` (changed after feedback in #224): Laminas
+`ArrayUtils::merge` appends lists and overwrites string-keyed scalars, so in the merged config a second
+module's `'api'` overwrites the first, and the `commands` list no longer says which module a class came
+from. Instead, discovery walks Laminas' `ModuleManager::getLoadedModules()` (Omeka passes only the active
+modules to `setModules()` in `Omeka\Mvc\Application`, so inactive modules are never there) and reads each
+module's own `getConfig()['omeka_s_cli']`: every command keeps its module (for warnings) and its module's
+`api` constraint. The config shape stays as above. Command classes autoload through Omeka's module
+autoloader (`AbstractModule::getAutoloaderConfig()`).
 
 When (follows WP-CLI, which also loads WordPress for help and unknown commands and has no name manifest):
 - `argv[1]` is a built-in command: no discovery, behaviour unchanged.
@@ -370,17 +379,27 @@ default (same pattern as `--offline` / `OMEKA_S_CLI_OFFLINE`); pre-read from arg
 set, rows 2 and 3 never bootstrap. For troubleshooting a module whose command class has a PHP fatal error
 (which can't be caught and would otherwise break the command list and every non-built-in name).
 
-Names (decided): an extension command may not use a prefix (the part before `:`) that a built-in
-command uses (`module:`, `core:`, `item:`, …, derived from the registered built-ins, not a hard-coded
-list). Documented for authors; a future built-in under a new prefix can still clash, which is rare.
+Names (decided, tightened after feedback in #224): an extension command name must be `prefix:name`, and
+the prefix may not be one that a built-in command uses (`module:`, `core:`, `item:`, …, derived from the
+registered built-ins, not a hard-coded list). Unprefixed names (like the built-in `self-update`) stay
+reserved for omeka-s-cli. Documented for authors; a future built-in under a new prefix can still clash,
+which is rare.
 
 Broken declarations (decided: warn and skip): class missing, does not implement
-`OSC\Extension\Command`, constructor or `configure()` throws, reserved prefix, or name already taken (by an
-earlier module) → a warning naming module and class, that command left out, everything else works.
-Never override.
+`OSC\Extension\Command`, constructor or `configure()` throws, name without prefix, reserved prefix, name
+already taken (by an earlier module), or the module's `api` constraint not met → a warning naming module
+and class, that command (or, for `api`, that module's commands) left out, everything else works. Never
+override.
 - *Proposed:* discovery does not print; it returns its warnings and the `Application` prints them after the
-  command is parsed, at that command's verbosity (like `reportRepositoryWarnings()`), so `--quiet` and the
-  format options silence them.
+  command is parsed, at that command's verbosity (like `reportRepositoryWarnings()`), so `--quiet`
+  silences them.
+- Decided (after feedback in #224): say why a command was skipped. Discovery records a reason per skipped
+  command. When the typed name matches a skipped command, "command not found" adds that reason (e.g.
+  "code-snippet:list is provided by module CodeSnippets, which needs extension API ^1.2; this omeka-s-cli
+  provides 1.1"). For a module skipped as a whole (`api` mismatch), discovery still tries, guarded, to
+  instantiate its classes and call `configure()` to learn their names; if that fails, "command not found"
+  adds a general line naming the skipped module and why. Otherwise a module that needs a newer
+  omeka-s-cli looks like a typo.
 
 Unknown name while Omeka S can't start (not inside an instance, not installed, DB unreachable).
 *Proposed:* report the usual "command not found", plus one line saying extension commands could not be loaded
@@ -402,8 +421,9 @@ exclusions. Must be verified with a `--phar` run.
 ## Testing / verification
 - Unit: `Reporter` (tiers, stderr), `Output` (formats, raw), `OmekaContext` (path detection with temp dirs,
   base-path errors, version), the `Definition` implementation and its replay on adhocore, `Input` (own
-  values only, unknown name throws), discovery rules (built-in short-circuit, reserved prefix, duplicate or
-  invalid class → warning + skipped, help-list fallback) with a fake config.
+  values only, unknown name throws), discovery rules (built-in short-circuit, missing or reserved prefix,
+  duplicate or invalid class, `api` mismatch → warning + skipped, reason shown on "command not found",
+  two modules with different `api` constraints, help-list fallback) with fake loaded modules.
 - Integration: a test module under `tests/fixtures/` (e.g. `CliTestModule` with commands using
   `reporter()`, `omeka()`, `output()->formatted()`/`raw()`, a non-zero exit code, and one broken
   declaration), installed and activated in the dev container; run through a fresh PHAR (`box compile`,
@@ -424,9 +444,11 @@ test module's name, doc page structure.
 
 ## API version check (decided)
 Optional per module: `'omeka_s_cli' => ['api' => '^1.1', 'commands' => [...]]`, a Composer constraint on
-the contracts package version. Discovery compares it with the bundled package version (e.g. via
+the contracts package version, read from the module's own config (see Step 4: it would not survive the
+merged config). Discovery compares it with the bundled package version (e.g. via
 `Composer\InstalledVersions`, or a version constant if that proves unreliable in the PHAR; builder's
-choice) and, on a mismatch, warns and skips that module's commands. No `api` key → no check. Names
+choice) and, on a mismatch, warns and skips that module's commands, giving the reason when one of them is
+typed. No `api` key → no check. Names
 confirmed: package `ghentcdh/omeka-s-cli-extension`, namespace `OSC\Extension`.
 
 ## Coverage of erseco's request (#224)
@@ -434,10 +456,10 @@ confirmed: package `ghentcdh/omeka-s-cli-extension`, namespace `OSC\Extension`.
 |---|---|
 | Active modules declare and register commands | yes, `omeka_s_cli.commands` |
 | No omeka-s-cli change per module | yes |
-| Inactive/uninstalled modules expose nothing | yes (Omeka merges only active modules' config) |
+| Inactive/uninstalled modules expose nothing | yes (only active modules are loaded) |
 | In the command list, `--help` per command | yes (list: best-effort bootstrap) |
 | Access to Omeka services, reuse CLI infrastructure | services: `omeka()->getServiceManager()`; parsing, global options, formats, error handling via the adapter. Different from his proposal: an interfaces-only contracts package instead of extending `AbstractCommand` |
-| Duplicates detected, never override | yes, plus reserved built-in prefixes |
+| Duplicates detected, never override | yes; names must be `prefix:name` with a prefix no built-in uses |
 | Commands from the `--base-path` instance | yes (pre-read before dispatch) |
 | Built-ins work without Omeka S | yes (no discovery for built-in names) |
 | Source and PHAR, no per-module scoper exclusions | yes (`OSC\Extension` unprefixed) |
@@ -446,5 +468,8 @@ confirmed: package `ghentcdh/omeka-s-cli-extension`, namespace `OSC\Extension`.
 | `OMEKA_S_CLI` constant | existing `OMEKA_S_CLI_VERSION` documented instead |
 
 ## Next steps
-1. Feedback on this design in issue #224.
+1. Feedback on this design in issue #224 (first round incorporated: per-module config reading, no implied
+   quiet, skip reasons, required prefix, example output).
 2. Implementation plans, one per step; the contracts repository is created when step 3 starts.
+3. Once the contracts package exists, erseco ports CodeSnippets onto it as the first real module and
+   reports back.
