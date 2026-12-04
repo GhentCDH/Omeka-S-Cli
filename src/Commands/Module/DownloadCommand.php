@@ -155,13 +155,11 @@ class DownloadCommand extends AbstractModuleCommand
         $this->ok("Module '{$moduleDirName}'" . ($version ? " v{$version}" : '') . " downloaded.", true);
 
         if ($install) {
-            $command = $this->app()->commands()['module:install'] ?? null;
-            $command && $command->execute($moduleDirName);
+            $this->subCommand('module:install')->execute($moduleDirName);
         }
 
         if ($upgrade) {
-            $command = $this->app()->commands()['module:upgrade'] ?? null;
-            $command && $command->execute($moduleDirName);
+            $this->subCommand('module:upgrade')->execute($moduleDirName);
         }
     }
 

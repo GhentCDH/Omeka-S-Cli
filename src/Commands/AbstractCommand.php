@@ -323,6 +323,23 @@ abstract class AbstractCommand extends Command
     }
 
     /**
+     * Another registered command, to run in this process on the same Omeka S at the same verbosity:
+     * its --base-path and verbosity are primed with this command's, since each command resolves
+     * Omeka S from its own values.
+     *
+     * @throws Exception When the command is not registered
+     */
+    protected function subCommand(string $name): AbstractCommand {
+        $command = $this->app()?->commands()[$name] ?? null;
+        if (!$command instanceof AbstractCommand) {
+            throw new Exception("Required command '{$name}' is not available.");
+        }
+        return $command
+            ->primeValue('verbosity', $this->reporter()->level())
+            ->primeValue('basePath', $this->getOmekaPath());
+    }
+
+    /**
      * Resolve the Omeka S installation path (public wrapper around the protected resolver), so an
      * orchestrator such as the blueprint applier can read on-disk files (e.g. a module's version).
      *

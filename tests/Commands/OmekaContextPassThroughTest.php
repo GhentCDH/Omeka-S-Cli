@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Commands;
 
+use Ahc\Cli\Application;
 use OSC\Cli\Reporter;
 use OSC\Commands\AbstractCommand;
 use OSC\Helper\Path;
@@ -60,6 +61,46 @@ class OmekaContextPassThroughTest extends TestCase
         $second = $this->command()->primeValue('basePath', $b);
         $this->assertSame($a, $first->resolveOmekaPath());
         $this->assertSame($b, $second->resolveOmekaPath());
+    }
+
+    public function testASubCommandWorksOnTheSameOmekaSAtTheSameVerbosity(): void
+    {
+        $there = $this->fakeOmekaDir();
+        $app = new Application('test');
+        $parent = new class ('test:parent') extends AbstractCommand {
+            public function sub(string $name): AbstractCommand
+            {
+                return $this->subCommand($name);
+            }
+            public function execute(): void
+            {
+            }
+        };
+        $app->add($parent);
+        $app->add($this->command());
+        $parent->primeValue('basePath', $there)->primeValue('verbosity', AbstractCommand::VERBOSITY_QUIET);
+
+        $sub = $parent->sub('test:context');
+
+        $this->assertSame($there, $sub->resolveOmekaPath());
+        $this->assertSame(AbstractCommand::VERBOSITY_QUIET, $sub->reporter()->level());
+    }
+
+    public function testAMissingSubCommandIsAnError(): void
+    {
+        $app = new Application('test');
+        $parent = new class ('test:parent') extends AbstractCommand {
+            public function sub(string $name): AbstractCommand
+            {
+                return $this->subCommand($name);
+            }
+            public function execute(): void
+            {
+            }
+        };
+        $app->add($parent);
+        $this->expectExceptionMessage("Required command 'module:nope' is not available.");
+        $parent->sub('module:nope');
     }
 
     public function testAnInvalidBasePathFailsHasOmekaInstance(): void

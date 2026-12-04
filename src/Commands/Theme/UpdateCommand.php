@@ -82,9 +82,7 @@ class UpdateCommand extends AbstractThemeCommand
     /** Download $uri over the theme in themes/$folder. */
     private function download(string $uri, string $folder, bool $backup): void
     {
-        /** @var DownloadCommand $command */
-        $command = $this->app()->commands()['theme:download'] ?? null;
-        $command && $command->execute($uri, true, $backup, $folder);
+        $this->subCommand('theme:download')->execute($uri, true, $backup, $folder);
     }
 
     /**

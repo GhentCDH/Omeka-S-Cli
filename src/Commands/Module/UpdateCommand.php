@@ -53,9 +53,7 @@ class UpdateCommand extends AbstractModuleCommand
             }
 
             // download the module
-            /** @var DownloadCommand $command */
-            $command = $this->app()->commands()['module:download'] ?? null;
-            $command && $command->execute($moduleId, force: true, backup: (bool) $backup);
+            $this->subCommand('module:download')->execute($moduleId, force: true, backup: (bool) $backup);
 
             // upgrade the module if requested
             if ($upgrade) {
@@ -78,9 +76,7 @@ class UpdateCommand extends AbstractModuleCommand
 
             // download modules
             $download = function ($moduleId) use ($backup) {
-                /** @var DownloadCommand $command */
-                $command = $this->app()->commands()['module:download'] ?? null;
-                $command && $command->execute($moduleId, force: true, backup: (bool) $backup);
+                $this->subCommand('module:download')->execute($moduleId, force: true, backup: (bool) $backup);
             };
 
             $hasErrors = !$this->runBulkOperation($modulesToUpdate, $download, 'Updating', 'updated');
