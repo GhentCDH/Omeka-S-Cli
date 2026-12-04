@@ -134,11 +134,13 @@ assert_output_contains() {
 }
 
 # assert_output_is "description" "expected" <command and args>
+# Compares stdout only (the data); messages go to stderr. To compare messages, redirect them
+# yourself, e.g. bash -c "... 2>&1".
 assert_output_is() {
     if [[ $SECTION_SKIP -eq 1 ]]; then return; fi
     local desc="$1"; local expected="$2"; shift 2
     local output
-    output=$("$@" 2>&1) || true
+    output=$("$@" 2>/dev/null) || true
     if [[ "$output" == "$expected" ]]; then
         PASS=$((PASS + 1))
         echo -e "  ${GREEN}PASS${NC}  $desc"
@@ -431,7 +433,7 @@ assert_output_is "no modules need an upgrade" "0"   bash -c "$CLI module:list --
 
 assert_output_contains "module:list --csv has a csv header" "id,name,state"   $CLI module:list --csv
 assert_output_contains "module:list --extended shows the module path" "Path"   $CLI module:list --extended
-assert_output_is "module:download --quiet prints nothing" ""   $CLI module:download common --force --quiet
+assert_output_is "module:download --quiet prints nothing" ""   bash -c "$CLI module:download common --force --quiet 2>&1"
 # the backup is written to $HOME/.omeka-s-cli/backups/modules on the machine running the CLI
 assert_success "module:download --backup keeps the previous version"   $CLI module:download common --force --backup
 
@@ -599,7 +601,8 @@ assert_success "user:delete --ignore-not-found skips a missing user"           $
 assert_success "user:enable --ignore-not-found skips a missing user"           $CLI user:enable ghost@example.com --ignore-not-found
 assert_success "user:disable --ignore-not-found skips a missing user"          $CLI user:disable ghost@example.com --ignore-not-found
 assert_success "user:update-password --ignore-not-found skips a missing user"  $CLI user:update-password ghost@example.com secret123 --ignore-not-found
-assert_output_is "the skip prints nothing with --json"  ""                     bash -c "$CLI user:update ghost@example.com --name 'Ghost' --ignore-not-found --json"
+assert_output_is "the skip prints no data with --json"  ""                     bash -c "$CLI user:update ghost@example.com --name 'Ghost' --ignore-not-found --json"
+assert_output_contains "the skip warns on stderr" "Nothing to do"              bash -c "$CLI user:update ghost@example.com --name 'Ghost' --ignore-not-found --json 2>&1 >/dev/null"
 
 assert_fail "--ignore-not-found still rejects --activate with --deactivate"    $CLI user:update ghost@example.com --activate --deactivate --ignore-not-found
 assert_fail "--ignore-not-found still rejects an invalid role"                 $CLI user:update ghost@example.com --role bogus --ignore-not-found
@@ -711,7 +714,8 @@ run            "remove the permission test user"                               $
 
 # --ignore-not-found: skip a missing site, but never a mistake in the command itself
 assert_success "site:update --ignore-not-found skips a missing site"           $CLI site:update ghost-site --title "Ghost" --ignore-not-found
-assert_output_is "the skip prints nothing with --json" ""                      bash -c "$CLI site:update ghost-site --title Ghost --ignore-not-found --json"
+assert_output_is "the skip prints no data with --json" ""                      bash -c "$CLI site:update ghost-site --title Ghost --ignore-not-found --json"
+assert_output_contains "the skip warns on stderr" "Nothing to do"              bash -c "$CLI site:update ghost-site --title Ghost --ignore-not-found --json 2>&1 >/dev/null"
 assert_fail    "--ignore-not-found still rejects an invalid slug"              $CLI site:update ghost-site --slug "bad slug" --ignore-not-found
 assert_success "site:delete --ignore-not-found skips a missing site"           $CLI site:delete ghost-site --ignore-not-found
 
@@ -1169,7 +1173,7 @@ assert_output_is "an entry's sites (by title) replace its file's sites" "bp-arch
     bash -c "echo \"select group_concat(s.slug) from item_site i join site s on s.id = i.site_id join resource r on r.id = i.item_id where r.title = 'BP Print 2'\" | mysql --raw -u root -proot -h db -N omeka"
 assert_output_contains "a second deploy skips what exists"               "already exists"   $CLI blueprint:deploy $CONTENT_BP --skip core --force
 assert_output_is "a second deploy adds no items"                           "$CONTENT_ITEMS"   bash -c "$CLI item:list --limit 1000 --json | jq 'length'"
-assert_success "--skip items skips the items phase"                        bash -c "$CLI blueprint:deploy $CONTENT_BP --skip core,items --force | grep -q 'Items.*skipped (--skip)'"
+assert_success "--skip items skips the items phase"                        bash -c "$CLI blueprint:deploy $CONTENT_BP --skip core,items --force 2>&1 | grep -q 'Items.*skipped (--skip)'"
 # onError: skip leaves a failing entry out, the deploy goes on and succeeds; without it the deploy stops
 SKIP_BP=/app/omeka-s-cli/examples/blueprint/content-skip.blueprint.jsonc
 assert_output_contains "blueprint:validate warns about an undeclared item set" "item set 'BP Nowhere' is not declared"   $CLI blueprint:validate $SKIP_BP

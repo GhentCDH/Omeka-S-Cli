@@ -75,19 +75,21 @@ class Application extends \Ahc\Cli\Application
             exit(0);
         }
 
+        // warnings and errors are messages: on stderr, like every command's messages
+        $writer = Reporter::stderrWriter();
         if ($e instanceof \OSC\Exceptions\WarningException) {
             // output warnings if not quiet
             if (!$this->quiet) {
-                $this->io()->warn(UrlCredentials::redact($e->getMessage()), true);
+                $writer->warn(UrlCredentials::redact($e->getMessage()), true);
             }
             $exitCode = 0;
         } else {
             // output errors
-            $this->io()->error(UrlCredentials::redact($e->getMessage()), true);
+            $writer->error(UrlCredentials::redact($e->getMessage()), true);
         }
         // output debug trace?
         if ($this->debug) {
-            $this->io()->error($e->getTraceAsString(), true);
+            $writer->error($e->getTraceAsString(), true);
         }
         exit($exitCode);
     }
