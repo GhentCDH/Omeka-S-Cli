@@ -4,6 +4,8 @@ namespace OSC\Commands;
 
 use Ahc\Cli\Application as App;
 use Ahc\Cli\Input\Command;
+use Ahc\Cli\Output\Writer;
+use OSC\Cli\Reporter;
 use Exception;
 use OSC\Exceptions\IgnoredNotFoundException;
 use OSC\Helper\Offline;
@@ -15,7 +17,6 @@ use OSC\Omeka\OmekaDotOrgApi;
 use OSC\Omeka\OmekaInstance;
 use OSC\Omeka\OmekaInstanceFactory;
 use Throwable;
-use OSC\Helper\UrlCredentials;
 
 abstract class AbstractCommand extends Command
 {
@@ -27,10 +28,10 @@ abstract class AbstractCommand extends Command
      * - detail:   also the info detail (why/where: selected versions, download urls, ...)
      * - debug:    also debug output
      */
-    public const VERBOSITY_QUIET = 0;
-    public const VERBOSITY_OUTCOMES = 1;
-    public const VERBOSITY_DETAIL = 2;
-    public const VERBOSITY_DEBUG = 3;
+    public const VERBOSITY_QUIET = Reporter::QUIET;
+    public const VERBOSITY_OUTCOMES = Reporter::OUTCOMES;
+    public const VERBOSITY_DETAIL = Reporter::DETAIL;
+    public const VERBOSITY_DEBUG = Reporter::DEBUG;
 
     /** The verbosity a command runs at without --quiet / -v / --verbosity. */
     protected const DEFAULT_VERBOSITY = self::VERBOSITY_DETAIL;
@@ -92,17 +93,17 @@ abstract class AbstractCommand extends Command
     }
 
     public function optionEnv(): static {
-        $this->option('-e --env', 'Output ENV variable', 'boolval', false)->on([$this, 'beQuiet']);
+        $this->option('-e --env', 'Output ENV variable', 'boolval', false);
         return $this;
     }
 
     public function optionTable(): static {
-        $this->option('-t --table', 'Output text table', 'boolval', false)->on([$this, 'beQuiet']);
+        $this->option('-t --table', 'Output text table', 'boolval', false);
         return $this;
     }
 
     public function optionJson(): static {
-        $this->option('-j --json', 'Output json', 'boolval', false)->on([$this, 'beQuiet']);
+        $this->option('-j --json', 'Output json', 'boolval', false);
         return $this;
     }
 
@@ -117,7 +118,7 @@ abstract class AbstractCommand extends Command
     }
 
     public function optionCSV(): static {
-        $this->option('-c --csv', 'Output csv', 'boolval', false)->on([$this, 'beQuiet']);
+        $this->option('-c --csv', 'Output csv', 'boolval', false);
         return $this;
     }
 
@@ -206,73 +207,57 @@ abstract class AbstractCommand extends Command
     }
 
     /**
+     * The messages of this command: verbosity-aware, on stderr. A new Reporter on each call, since
+     * the command's values are only bound once it is parsed.
+     */
+    public function reporter(): Reporter
+    {
+        return new Reporter(
+            $this->messageWriter(),
+            fn (): int => (int) ($this->values()['verbosity'] ?? static::DEFAULT_VERBOSITY)
+        );
+    }
+
+    /** Where messages go (stderr); tests override it. */
+    protected function messageWriter(): Writer
+    {
+        return Reporter::stderrWriter();
+    }
+
+    /**
      * Whether the command runs at (at least) the given verbosity tier.
      *
      * @param int $level One of the VERBOSITY_* tiers
-     *
-     * @return bool
      */
     public function isVerbose(int $level): bool
     {
-        return (int) ($this->values()['verbosity'] ?? static::DEFAULT_VERBOSITY) >= $level;
+        return $this->reporter()->isVerbose($level);
     }
 
-    // messages
+    // messages: see Reporter
     public function debug(string $message, bool $eol = false): void
     {
-        if ($this->isVerbose(self::VERBOSITY_DEBUG)) {
-            $this->io()->info(UrlCredentials::redact($message), $eol);
-        }
+        $this->reporter()->debug($message, $eol);
     }
 
     public function warn(string $message, bool $eol = false): void
     {
-        if ($this->isVerbose(self::VERBOSITY_OUTCOMES)) {
-            $this->io()->warn(UrlCredentials::redact($message), $eol);
-        }
+        $this->reporter()->warn($message, $eol);
     }
 
-    /**
-     * Detail: why/where something happens (selected versions, download urls, ...).
-     *
-     * @param string $message The message
-     * @param bool   $eol     Whether to end the line
-     *
-     * @return void
-     */
     public function info(string $message, bool $eol = false): void
     {
-        if ($this->isVerbose(self::VERBOSITY_DETAIL)) {
-            $this->io()->info(UrlCredentials::redact($message), $eol);
-        }
+        $this->reporter()->info($message, $eol);
     }
 
-    /**
-     * End a progress line started with info($message) (no eol): only when info() printed it, so
-     * --quiet output gets no empty lines.
-     *
-     * @return void
-     */
     public function endLine(): void
     {
-        if ($this->isVerbose(self::VERBOSITY_DETAIL)) {
-            $this->io()->eol();
-        }
+        $this->reporter()->endLine();
     }
 
-    /**
-     * A neutral, structural narrative line (e.g. a deploy step), shown at the outcome tier.
-     *
-     * @param string $message The message
-     * @param bool   $eol     Whether to end the line
-     *
-     * @return void
-     */
     public function note(string $message, bool $eol = false): void
     {
-        if ($this->isVerbose(self::VERBOSITY_OUTCOMES)) {
-            $this->io()->write(UrlCredentials::redact($message), $eol);
-        }
+        $this->reporter()->note($message, $eol);
     }
 
     /** In offline mode, say once why the latest version columns of an add-on status are empty. */
@@ -283,64 +268,24 @@ abstract class AbstractCommand extends Command
         }
     }
 
-    /**
-     * A section header, shown at the outcome tier: a blank line, the title in bold, and an optional
-     * status (on the same line) and detail (on the next line), both dimmed.
-     *
-     * @param string      $title  The section title, e.g. 'Modules'
-     * @param string|null $detail A subtitle line, e.g. what the section is about to do
-     * @param string|null $status A short status after the title, e.g. 'nothing to do'
-     *
-     * @return void
-     */
     public function section(string $title, ?string $detail = null, ?string $status = null): void
     {
-        if (!$this->isVerbose(self::VERBOSITY_OUTCOMES)) {
-            return;
-        }
-        $writer = $this->io()->writer();
-        $writer->eol();
-        $writer->boldCyan($title);
-        if ($status !== null && $status !== '') {
-            $writer->comment(" — {$status}");
-        }
-        $writer->eol();
-        if ($detail !== null && $detail !== '') {
-            $writer->comment("  {$detail}", true);
-        }
+        $this->reporter()->section($title, $detail, $status);
     }
 
-    /**
-     * A top-level heading above a group of sections, shown at the outcome tier: a blank line, the
-     * title in bold and a dimmed rule underneath.
-     *
-     * @param string $title The heading, e.g. 'Phase 1/2: Install core, modules and themes'
-     *
-     * @return void
-     */
     public function heading(string $title): void
     {
-        if (!$this->isVerbose(self::VERBOSITY_OUTCOMES)) {
-            return;
-        }
-        $writer = $this->io()->writer();
-        $writer->eol();
-        $writer->bold($title, true);
-        $writer->comment(str_repeat('─', mb_strlen($title)), true);
+        $this->reporter()->heading($title);
     }
 
     public function ok(string $message, bool $eol = false): void
     {
-        if ($this->isVerbose(self::VERBOSITY_OUTCOMES)) {
-            $this->io()->ok(UrlCredentials::redact($message), $eol);
-        }
+        $this->reporter()->ok($message, $eol);
     }
 
     public function error(string $message, bool $eol = false): void
     {
-        if ($this->isVerbose(self::VERBOSITY_OUTCOMES)) {
-            $this->io()->error(UrlCredentials::redact($message), $eol);
-        }
+        $this->reporter()->error($message, $eol);
     }
 
     public function echo(string $message, bool $eol = false): void

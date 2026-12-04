@@ -8,6 +8,7 @@ use Exception;
 use Omeka\Module\Manager as ModuleManager;
 use OSC\Addon\AddonType;
 use OSC\Addon\InstalledAddons;
+use OSC\Cli\Reporter;
 use OSC\Commands\AbstractCommand;
 use OSC\Addon\AddonReference;
 use OSC\Downloader\ZipDownloader;
@@ -54,14 +55,16 @@ class BlueprintApplier
     private array $skipped = [];
 
     /**
-     * @param AbstractCommand $command The invoking command (for command lookup, output, verbosity)
-     * @param bool            $dryRun  Report actions without performing them
-     * @param bool            $update  Re-download/overwrite and update existing resources
-     * @param string[]        $skip    Phases the user asked to skip (reported as skipped)
-     * @param string[]        $defer   Phases handled in another stage of a multi-process deploy (silent)
+     * @param AbstractCommand $command  The invoking command (for command lookup and the Omeka S path)
+     * @param Reporter        $reporter The invoking command's messages; sub-commands run at its verbosity
+     * @param bool            $dryRun   Report actions without performing them
+     * @param bool            $update   Re-download/overwrite and update existing resources
+     * @param string[]        $skip     Phases the user asked to skip (reported as skipped)
+     * @param string[]        $defer    Phases handled in another stage of a multi-process deploy (silent)
      */
     public function __construct(
         private AbstractCommand $command,
+        private Reporter $reporter,
         private bool $dryRun = false,
         private bool $update = false,
         private array $skip = [],
@@ -143,14 +146,14 @@ class BlueprintApplier
             return;
         }
         if (in_array($name, $this->skip, true)) {
-            $this->command->section($label, null, 'skipped (--skip)');
+            $this->reporter->section($label, null, 'skipped (--skip)');
             return;
         }
         if (empty($data)) {
-            $this->command->section($label, null, 'nothing to do');
+            $this->reporter->section($label, null, 'nothing to do');
             return;
         }
-        $this->command->section($label);
+        $this->reporter->section($label);
         $run($data);
     }
 
@@ -174,18 +177,18 @@ class BlueprintApplier
             // re-download when --update, or when a pinned version differs from what is on disk
             $force = $this->update || ($this->installed()?->versionDiffers(AddonType::Module, $module['name'], $module['version']) ?? false);
             if (!$force && ($this->installed()?->exists(AddonType::Module, $module['name']) ?? false)) {
-                $this->command->note("{$module['name']}: already present, nothing to download", true);
+                $this->reporter->note("{$module['name']}: already present, nothing to download", true);
                 continue;
             }
             $reference = AddonReference::fromLoaded($module['name'], $module['source'], $module['version']);
             if ($this->dryRun) {
-                $this->command->note("would download module '{$module['name']}' ({$reference->display()})", true);
+                $this->reporter->note("would download module '{$module['name']}' ({$reference->display()})", true);
                 continue;
             }
             try {
                 $this->run('module:download', fn($c) => $c->execute($reference, $force), false);
             } catch (AddonExistsException) {
-                $this->command->note("{$module['name']}: already present at the required version, skipping (use --update to replace)", true);
+                $this->reporter->note("{$module['name']}: already present at the required version, skipping (use --update to replace)", true);
             }
         }
     }
@@ -205,9 +208,9 @@ class BlueprintApplier
                 if ($module['name'] === '' || !in_array($module['state'], ['install', 'activate'], true)) {
                     continue;
                 }
-                $this->command->note("would install module '{$module['name']}'", true);
+                $this->reporter->note("would install module '{$module['name']}'", true);
                 if ($module['state'] === 'activate') {
-                    $this->command->note("would enable module '{$module['name']}'", true);
+                    $this->reporter->note("would enable module '{$module['name']}'", true);
                 }
             }
             return;
@@ -274,7 +277,7 @@ class BlueprintApplier
             $force = $this->update || ($this->installed()?->versionDiffers(AddonType::Theme, $theme['name'], $theme['version']) ?? false);
             // e.g. the default theme (ships with the core) or a mounted one
             if (!$force && ($this->installed()?->exists(AddonType::Theme, $theme['name']) ?? false)) {
-                $this->command->note("{$theme['name']}: already present, nothing to download", true);
+                $this->reporter->note("{$theme['name']}: already present, nothing to download", true);
                 continue;
             }
             $reference = AddonReference::fromLoaded($theme['name'], $theme['source'], $theme['version']);
@@ -282,13 +285,13 @@ class BlueprintApplier
             // the repository's folder name)
             $dir = $theme['source'] !== null ? $theme['name'] : null;
             if ($this->dryRun) {
-                $this->command->note("would download theme '{$theme['name']}' ({$reference->display()})" . ($dir !== null ? " into themes/{$dir}" : ''), true);
+                $this->reporter->note("would download theme '{$theme['name']}' ({$reference->display()})" . ($dir !== null ? " into themes/{$dir}" : ''), true);
                 continue;
             }
             try {
                 $this->run('theme:download', fn($c) => $c->execute($reference, $force, false, $dir), false);
             } catch (AddonExistsException) {
-                $this->command->note("{$theme['name']}: already present at the required version, skipping (use --update to replace)", true);
+                $this->reporter->note("{$theme['name']}: already present at the required version, skipping (use --update to replace)", true);
             }
         }
     }
@@ -303,7 +306,7 @@ class BlueprintApplier
             $source = (string) ($file['source'] ?? '');
             $extract = (bool) ($file['extract'] ?? false);
             if ($this->dryRun) {
-                $this->command->note('would ' . ($extract ? 'extract' : 'copy') . " '{$source}' to '{$destination}'", true);
+                $this->reporter->note('would ' . ($extract ? 'extract' : 'copy') . " '{$source}' to '{$destination}'", true);
                 continue;
             }
             $target = $this->command->resolveOmekaPath() . '/' . $destination;
@@ -321,7 +324,7 @@ class BlueprintApplier
                 Path::ensureDir(dirname($target), 0755);
                 Path::writeFile($target, ResourceFetcher::fetch(Location::fromResolved($source)));
             }
-            $this->command->ok("File '{$destination}' " . ($extract ? 'extracted' : 'written') . '.', true);
+            $this->reporter->ok("File '{$destination}' " . ($extract ? 'extracted' : 'written') . '.', true);
         }
     }
 
@@ -352,7 +355,7 @@ class BlueprintApplier
         foreach ($vocabularies as $vocabulary) {
             $label = $vocabulary['label'] ?? $vocabulary['prefix'] ?? '?';
             if ($this->dryRun) {
-                $this->command->note("would import vocabulary '{$label}'", true);
+                $this->reporter->note("would import vocabulary '{$label}'", true);
                 continue;
             }
 
@@ -364,7 +367,7 @@ class BlueprintApplier
                 $cmd->execute(VocabularyConfig::fromArray($vocabulary), $this->update);
             } catch (WarningException $e) {
                 // e.g. the vocabulary already exists and --update was not requested
-                $this->command->warn("  {$label}: " . $e->getMessage(), true);
+                $this->reporter->warn("  {$label}: " . $e->getMessage(), true);
             }
         }
     }
@@ -376,12 +379,12 @@ class BlueprintApplier
         foreach ($templates as $template) {
             $source = $template['source'] ?? null;
             if (!$source) {
-                $this->command->warn("  resource template entry without 'source', skipping.", true);
+                $this->reporter->warn("  resource template entry without 'source', skipping.", true);
                 continue;
             }
             $label = $template['label'] ?? basename((string) $source);
             if ($this->dryRun) {
-                $this->command->note("would import resource template '{$label}'", true);
+                $this->reporter->note("would import resource template '{$label}'", true);
                 continue;
             }
             // $source was already resolved by the loader against the source that declared it
@@ -400,7 +403,7 @@ class BlueprintApplier
         foreach ($users as $user) {
             $email = $user['email'] ?? null;
             if (!$email) {
-                $this->command->warn("  user entry without 'email', skipping.", true);
+                $this->reporter->warn("  user entry without 'email', skipping.", true);
                 continue;
             }
             $name = $user['username'] ?? $user['name'] ?? $email;
@@ -409,7 +412,7 @@ class BlueprintApplier
             $isInactive = array_key_exists('isActive', $user) ? !$user['isActive'] : false;
 
             if ($this->dryRun) {
-                $this->command->note("would create user '{$email}' ({$role})", true);
+                $this->reporter->note("would create user '{$email}' ({$role})", true);
                 continue;
             }
             // ignoreExisting = true keeps apply idempotent
@@ -429,7 +432,7 @@ class BlueprintApplier
         foreach ($sites as $site) {
             $title = $site['title'] ?? null;
             if (!$title) {
-                $this->command->warn("  site entry without 'title', skipping.", true);
+                $this->reporter->warn("  site entry without 'title', skipping.", true);
                 continue;
             }
             $slug = $site['slug'] ?? null;
@@ -461,7 +464,7 @@ class BlueprintApplier
     private function createSite(array $site, string $title, ?string $slug, string $label): void
     {
         if ($this->dryRun) {
-            $this->command->note("would create site '{$label}'", true);
+            $this->reporter->note("would create site '{$label}'", true);
             return;
         }
         $this->run('site:add', fn($c) => $c->execute(
@@ -482,11 +485,11 @@ class BlueprintApplier
     private function updateSite(array $site, string $existingId, string $label): void
     {
         if (!$this->update) {
-            $this->command->warn("site '{$label}' already exists, skipping (use --update to update it).", true);
+            $this->reporter->warn("site '{$label}' already exists, skipping (use --update to update it).", true);
             return;
         }
         if ($this->dryRun) {
-            $this->command->note("would update site '{$label}'", true);
+            $this->reporter->note("would update site '{$label}'", true);
             return;
         }
         $isPublic = (bool) ($site['isPublic'] ?? true);
@@ -517,7 +520,7 @@ class BlueprintApplier
         foreach ($permissions as $permission) {
             $email = $permission['user'] ?? null;
             if (!$email) {
-                $this->command->warn("  site '{$label}': permission without 'user', skipping.", true);
+                $this->reporter->warn("  site '{$label}': permission without 'user', skipping.", true);
                 continue;
             }
             // Omeka silently drops a permission without a role
@@ -527,14 +530,14 @@ class BlueprintApplier
                 continue;
             }
             if ($have !== null && !$this->update) {
-                $this->command->warn(
+                $this->reporter->warn(
                     "site '{$label}': '{$email}' has the {$have} role, the blueprint asks for {$role} (use --update to change it).",
                     true
                 );
                 continue;
             }
             if ($this->dryRun) {
-                $this->command->note("would grant '{$email}' the {$role} role on site '{$label}'", true);
+                $this->reporter->note("would grant '{$email}' the {$role} role on site '{$label}'", true);
                 continue;
             }
             $this->run('site:set-permission', fn($c) => $c->execute($ref, $email, $role));
@@ -563,7 +566,7 @@ class BlueprintApplier
     {
         foreach ($settings as $id => $value) {
             if ($this->dryRun) {
-                $this->command->note("would set '{$id}'", true);
+                $this->reporter->note("would set '{$id}'", true);
                 continue;
             }
             // json_encode round-trips losslessly through config:set's convertStringToType()
@@ -608,7 +611,7 @@ class BlueprintApplier
                 : (string) ($entry['title'] ?? basename((string) ($entry['source'] ?? '?')));
             if ($this->dryRun) {
                 // no instance query: on a fresh instance the blueprint's vocabularies are not there yet
-                $this->command->note("would import {$kind} '{$label}'", true);
+                $this->reporter->note("would import {$kind} '{$label}'", true);
                 continue;
             }
             // a missing command is not the entry's fault: it stops the deploy whatever onError says
@@ -663,7 +666,7 @@ class BlueprintApplier
                 throw $e;
             }
             $message = $e instanceof ResourceImportException ? implode('; ', $e->problems()) : $e->getMessage();
-            $this->command->warn("skipped {$kind} '{$label}': {$message}", true);
+            $this->reporter->warn("skipped {$kind} '{$label}': {$message}", true);
             $this->skipped[] = ['kind' => $kind, 'label' => $label, 'message' => $message];
         }
     }
@@ -696,7 +699,7 @@ class BlueprintApplier
             $call($cmd);
         } catch (WarningException $e) {
             // a non-fatal advisory (e.g. "already exists, use --update"): keep apply idempotent
-            $this->command->warn($e->getMessage(), true);
+            $this->reporter->warn($e->getMessage(), true);
         }
     }
 
@@ -707,7 +710,7 @@ class BlueprintApplier
      */
     private function propagateContext(AbstractCommand $cmd): void
     {
-        $cmd->primeValue('verbosity', $this->command->values()['verbosity'] ?? 1);
+        $cmd->primeValue('verbosity', $this->reporter->level());
         $cmd->primeValue('basePath', $this->command->resolveOmekaPath());
     }
 

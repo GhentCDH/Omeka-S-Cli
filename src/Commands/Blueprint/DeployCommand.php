@@ -115,7 +115,7 @@ class DeployCommand extends AbstractBlueprintCommand
             $this->warn('Dry run: no changes will be made.', true);
         }
 
-        $core = new CoreInstaller($this);
+        $core = new CoreInstaller($this, $this->reporter());
         $coreDeferred = in_array('core', $deferPhases, true);
         $coreRequested = !$coreDeferred && !in_array('core', $skipPhases, true);
 
@@ -170,7 +170,7 @@ class DeployCommand extends AbstractBlueprintCommand
             // stage 1: modules, themes and files here; the module-dependent phases are deferred to a
             // fresh process, since a module's services only register at the next Omeka bootstrap
             $stage1Defer = $this->mergeSkip($deferPhases, array_diff(self::PHASES, self::IN_PROCESS_PHASES));
-            (new BlueprintApplier($this, false, $update, $skipPhases, $stage1Defer))->applyModulesAndThemes($blueprint);
+            (new BlueprintApplier($this, $this->reporter(), false, $update, $skipPhases, $stage1Defer))->applyModulesAndThemes($blueprint);
 
             // stage 2: the deferred phases, now that the modules are active
             $stage2Defer = $this->mergeSkip($deferPhases, self::IN_PROCESS_PHASES);
@@ -178,7 +178,7 @@ class DeployCommand extends AbstractBlueprintCommand
             return;
         }
 
-        $applier = new BlueprintApplier($this, $dryRun, $update, $skipPhases, $deferPhases);
+        $applier = new BlueprintApplier($this, $this->reporter(), $dryRun, $update, $skipPhases, $deferPhases);
         $applier->applyModulesAndThemes($blueprint);
         $this->announceStage(2, $deferPhases);
         $applier->applyConfiguration($blueprint);

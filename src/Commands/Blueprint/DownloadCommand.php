@@ -85,12 +85,12 @@ class DownloadCommand extends AbstractBlueprintCommand
                 $from = $blueprint->installSource() !== null ? ' from ' . basename($blueprint->installSource()) : '';
                 $this->note("would download the Omeka S core ({$version}){$from} to {$targetPath}", true);
             } else {
-                (new CoreInstaller($this))->download($blueprint, $targetPath);
+                (new CoreInstaller($this, $this->reporter()))->download($blueprint, $targetPath);
             }
         }
 
         // ── modules, themes and files ───────────────────────────────────────────────────────
-        (new BlueprintApplier($this, $dryRun, (bool) $update, $skipPhases))->applyDownloads($blueprint);
+        (new BlueprintApplier($this, $this->reporter(), $dryRun, (bool) $update, $skipPhases))->applyDownloads($blueprint);
 
         $this->ok($dryRun ? 'Dry run complete.' : 'Blueprint downloaded.', true);
     }

@@ -37,19 +37,23 @@ cd "$OMEKA_DIR"
 # --8<-- [start:verbose]
 omeka-s-cli core:version -v
 # --8<-- [end:verbose]
-omeka-s-cli core:version -v | grep -q "Omeka S found at $OMEKA_DIR"
+omeka-s-cli core:version -v 2>&1 | grep -q "Omeka S found at $OMEKA_DIR"
+# the debug line is a message: on stderr, so stdout is the same as without -v
+test "$(omeka-s-cli core:version -v 2>/dev/null)" = "$(omeka-s-cli core:version)"
 
 # --8<-- [start:warning]
 omeka-s-cli module:download common
 echo "exit code: $?"
 # --8<-- [end:warning]
-omeka-s-cli module:download common | grep -q 'already exists'
+omeka-s-cli module:download common 2>&1 | grep -q 'already exists'
+# the warning is on stderr: nothing on stdout
+test -z "$(omeka-s-cli module:download common 2>/dev/null)"
 
 # --8<-- [start:verbosity]
 omeka-s-cli module:download common --verbosity 1
 omeka-s-cli module:download common --quiet
 # --8<-- [end:verbosity]
-! omeka-s-cli module:download common --verbosity 1 | grep -q 'Selected' || exit 1
+! omeka-s-cli module:download common --verbosity 1 2>&1 | grep -q 'Selected' || exit 1
 test -z "$(omeka-s-cli module:download common --quiet 2>&1)"
 
 # --8<-- [start:error]
@@ -76,8 +80,9 @@ omeka-s-cli module:list --json | jq -r '.[] | select(.state == "active") | .id'
 omeka-s-cli module:list --json | jq -e 'type == "array"'
 
 # --8<-- [start:no-color]
-NO_COLOR=1 omeka-s-cli module:download common > download.log
+NO_COLOR=1 omeka-s-cli module:download common > download.log 2>&1
 # --8<-- [end:no-color]
+grep -q 'already exists' download.log
 ! grep -q $'\e' download.log || exit 1
 rm download.log
 

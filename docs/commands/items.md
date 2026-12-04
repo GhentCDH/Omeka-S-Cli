@@ -107,8 +107,7 @@ The export is Omeka S's JSON-LD, made portable:
   is left out.
 
 Media and data from modules (such as the Mapping module) are not exported; the command lists what it
-left out. Warnings go to standard error when the export goes to standard output, so you can redirect
-or pipe it.
+left out. Warnings go to standard error, so you can redirect or pipe the export.
 
 `item-set:export` exports item sets the same way:
 

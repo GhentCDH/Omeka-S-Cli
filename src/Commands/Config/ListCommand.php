@@ -34,7 +34,6 @@ class ListCommand extends AbstractCommand
             }, ARRAY_FILTER_USE_KEY);
         }
 
-        $this->beQuiet();
         $this->outputFormatted($result);
         $this->io()->eol();
     }
