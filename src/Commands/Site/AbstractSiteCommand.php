@@ -4,20 +4,18 @@ namespace OSC\Commands\Site;
 use InvalidArgumentException;
 use Omeka\Api\Representation\SiteRepresentation;
 use Omeka\Site\Theme\Theme;
-use OSC\Commands\User\AbstractUserCommand;
+use OSC\Commands\AbstractCommand;
+use OSC\Commands\User\UserLookupTrait;
 use OSC\Exceptions\NotFoundException;
 use OSC\Omeka\SiteApi;
 
 /**
- * Shared behaviour of the site:* commands. Extends AbstractUserCommand for its user lookup (by id or
- * e-mail), which the permission commands need.
+ * Shared behaviour of the site:* commands. The user lookup (by id or e-mail) comes from UserLookupTrait,
+ * for site:add --owner and the permission commands.
  */
-abstract class AbstractSiteCommand extends AbstractUserCommand
+abstract class AbstractSiteCommand extends AbstractCommand
 {
-    protected function siteApi(): SiteApi
-    {
-        return $this->getOmekaInstance()->getSiteApi();
-    }
+    use UserLookupTrait;
 
     /**
      * Resolve the site a command was asked to act on.
@@ -46,7 +44,7 @@ abstract class AbstractSiteCommand extends AbstractUserCommand
      */
     protected function requireTheme(string $theme): Theme
     {
-        $themeApi = $this->getOmekaInstance()->getThemeApi();
+        $themeApi = $this->themeApi();
         try {
             return $themeApi->getTheme($theme);
         } catch (NotFoundException) {

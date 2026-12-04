@@ -81,11 +81,11 @@ class ImportCommand extends AbstractCommand
         $omekaInstance = $this->getOmekaInstance();
         $serviceManager = $omekaInstance->getServiceManager();
         $connection = $serviceManager->get('Omeka\Connection');
-        $moduleApi = $omekaInstance->getModuleApi();
+        $moduleApi = $this->moduleApi();
         $moduleIds = array_map(static fn($m) => $m->getId(), $moduleApi->getModules());
 
         $import = new SettingsImport(
-            $serviceManager,
+            $omekaInstance,
             new ModuleSettingsMapper($moduleIds),
             $settingsScope,
             $this->getOmekaVersion(),

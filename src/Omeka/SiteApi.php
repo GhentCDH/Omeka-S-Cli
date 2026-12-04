@@ -19,7 +19,7 @@ use OSC\Helper\Config\SiteConfig;
  * - a theme's settings (`theme_settings_<theme>`) are only stored when its admin form is saved, so
  *   seedThemeSettings() stores the theme's ini defaults when a site gets a theme.
  *
- * Callers must run with an elevated identity (AbstractCommand::getOmekaInstance() elevates): private
+ * Callers must run with an elevated identity (OmekaContext::installedInstance() elevates): private
  * sites are invisible to an anonymous identity, and writes need ACL rights.
  */
 class SiteApi
@@ -27,8 +27,11 @@ class SiteApi
     /** Site permission roles known to Omeka S (Omeka\Entity\SitePermission). */
     public const ROLES = ['viewer', 'editor', 'admin'];
 
-    public function __construct(private ServiceManager $serviceLocator)
+    private ServiceManager $serviceLocator;
+
+    public function __construct(OmekaInstance $instance)
     {
+        $this->serviceLocator = $instance->getServiceManager();
     }
 
     /**

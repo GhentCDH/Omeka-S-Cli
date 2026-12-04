@@ -27,7 +27,7 @@ class ImportCommand extends AbstractCustomVocabularyCommand
         $omekaInstance = $this->getOmekaInstance();
         $api = $omekaInstance->getApi();
 
-        $importExport = new CustomVocabImportExport($api, new OmekaCatalog($omekaInstance->getServiceManager()));
+        $importExport = new CustomVocabImportExport($api, new OmekaCatalog($omekaInstance));
 
         // read file content and check if valid json
         $customVocabularyData = ResourceFetcher::fetchJson(CliSourceResolver::file($source, $this->getCwd()));

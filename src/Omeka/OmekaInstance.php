@@ -10,9 +10,6 @@ use Omeka\Api\Manager as ApiManager;
 class OmekaInstance
 {
     protected ?Application $application;
-    protected ?ModuleApi $moduleApi;
-    protected ?ThemeApi $themeApi;
-    protected ?SiteApi $siteApi;
 
     private string $path;
 
@@ -36,11 +33,6 @@ class OmekaInstance
             $this->application->run();
 
             ob_end_clean();
-
-            // init apis
-            $this->themeApi = new ThemeApi($this->getServiceManager());
-            $this->moduleApi = new ModuleApi($this->getServiceManager());
-            $this->siteApi = new SiteApi($this->getServiceManager());
 
             // restore current working directory
             if ($cwd) {
@@ -79,21 +71,6 @@ class OmekaInstance
     public function getServiceManager(): ?\Laminas\ServiceManager\ServiceManager
     {
         return $this->getApplication()->getServiceManager();
-    }
-
-    public function getThemeApi(): ThemeApi
-    {
-        return $this->themeApi;
-    }
-
-    public function getModuleApi(): ModuleApi
-    {
-        return $this->moduleApi;
-    }
-
-    public function getSiteApi(): SiteApi
-    {
-        return $this->siteApi;
     }
 
     public function elevatePrivileges(): void

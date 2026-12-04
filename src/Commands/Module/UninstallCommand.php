@@ -35,7 +35,7 @@ class UninstallCommand extends AbstractModuleCommand
             throw new InvalidArgumentException("You can only specify one of a module ID, the --all option or the --not-active option.");
         }
 
-        $moduleApi = $this->getOmekaInstance()->getModuleApi();
+        $moduleApi = $this->moduleApi();
 
         if ($moduleId) {
             $module = $this->requireModule($moduleId, $ignoreNotFound);

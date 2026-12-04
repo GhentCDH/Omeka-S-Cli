@@ -20,13 +20,13 @@ class DeleteCommand extends AbstractThemeCommand
     {
         $theme = $this->requireTheme($themeId, $ignoreNotFound);
 
-        if($this->getOmekaInstance()->getThemeApi()->isActiveOnSite($theme)) {
+        if($this->themeApi()->isActiveOnSite($theme)) {
             if (!$force) {
                 throw new Exception("The theme is currently active on a site. Use the --force flag to proceed.");
             }
         }
 
-        $this->getOmekaInstance()->getThemeApi()->delete($theme);
+        $this->themeApi()->delete($theme);
         $this->ok("Theme '{$themeId}' deleted.", true);
     }
 }

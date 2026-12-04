@@ -96,7 +96,7 @@ class UpdateCommand extends AbstractThemeCommand
     private function collectThemesToUpdate(): array
     {
         $ids = [];
-        foreach ($this->getOmekaInstance()->getThemeApi()->getThemes() as $theme) {
+        foreach ($this->themeApi()->getThemes() as $theme) {
             if ($this->formatThemeStatus($theme)['updateAvailable']) {
                 $ids[] = $theme->getId();
             }

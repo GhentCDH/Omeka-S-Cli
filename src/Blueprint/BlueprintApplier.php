@@ -1,6 +1,8 @@
 <?php
 namespace OSC\Blueprint;
 
+use OSC\Omeka\OmekaInstance;
+use OSC\Omeka\ModuleApi;
 use OSC\Helper\Config\ItemImportConfig;
 use OSC\Helper\Config\VocabularyConfig;
 use OSC\Source\Location;
@@ -217,7 +219,7 @@ class BlueprintApplier
         }
 
         // snapshot current states once, to skip modules already in their target state (cheap re-deploys)
-        $moduleApi = $this->command->getBootstrappedOmekaInstance()->getModuleApi();
+        $moduleApi = new ModuleApi($this->command->getBootstrappedOmekaInstance());
         foreach ($modules as $module) {
             $name = $module['name'];
             $state = $module['state'];
@@ -544,6 +546,12 @@ class BlueprintApplier
         }
     }
 
+    /** A site API on the instance (the seam tests replace). */
+    protected function newSiteApi(OmekaInstance $instance): SiteApi
+    {
+        return new SiteApi($instance);
+    }
+
     /**
      * The site API, to read the instance's current sites. A dry run may target an instance that is
      * not installed yet (the core phase only reported what it would do): then no site exists yet.
@@ -551,7 +559,7 @@ class BlueprintApplier
     private function siteApi(): ?SiteApi
     {
         try {
-            return $this->command->getOmekaInstance()->getSiteApi();
+            return $this->newSiteApi($this->command->getOmekaInstance());
         } catch (Throwable $e) {
             if ($this->dryRun) {
                 return null;

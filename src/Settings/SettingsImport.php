@@ -7,6 +7,7 @@ use Laminas\ServiceManager\ServiceManager;
 use Omeka\Api\Manager as ApiManager;
 use OSC\Helper\ModuleSettingsMapper;
 use OSC\Omeka\ModuleApi;
+use OSC\Omeka\OmekaInstance;
 
 /**
  * Apply one {@see SettingsDocument} to a live instance — the import counterpart of
@@ -41,9 +42,10 @@ class SettingsImport
     private $connection;
     private ApiManager $api;
     private ModuleApi $moduleApi;
+    private ServiceManager $serviceManager;
 
     public function __construct(
-        private ServiceManager $serviceManager,
+        OmekaInstance $instance,
         private ModuleSettingsMapper $mapper,
         private SettingsScope $scope,
         private string $omekaVersion,
@@ -52,10 +54,10 @@ class SettingsImport
         private bool $force = false,
         private bool $dryRun = false,
     ) {
-        $this->connection = $serviceManager->get('Omeka\Connection');
-        $this->api = $serviceManager->get('Omeka\ApiManager');
-        // A fresh wrapper (not ModuleApi::getInstance) so unit tests are not affected by its static cache.
-        $this->moduleApi = new ModuleApi($serviceManager);
+        $this->serviceManager = $instance->getServiceManager();
+        $this->connection = $this->serviceManager->get('Omeka\Connection');
+        $this->api = $this->serviceManager->get('Omeka\ApiManager');
+        $this->moduleApi = new ModuleApi($instance);
     }
 
     /**

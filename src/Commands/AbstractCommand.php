@@ -2,6 +2,9 @@
 
 namespace OSC\Commands;
 
+use OSC\Omeka\ModuleApi;
+use OSC\Omeka\SiteApi;
+use OSC\Omeka\ThemeApi;
 use Ahc\Cli\Application as App;
 use Ahc\Cli\Input\Command;
 use Ahc\Cli\Output\Writer;
@@ -41,6 +44,9 @@ abstract class AbstractCommand extends Command
     protected array $moduleDependencies = [];
 
     private ?OmekaContext $omekaContext = null;
+    private ?ModuleApi $moduleApi = null;
+    private ?ThemeApi $themeApi = null;
+    private ?SiteApi $siteApi = null;
     private ?string $omekaContextBasePath = null;
 
     public function __construct(string $_name, string $_desc = '', bool $_allowUnknown = false, ?App $_app = null)
@@ -55,7 +61,7 @@ abstract class AbstractCommand extends Command
     public function init(): void {
         // check module dependencies
         if ($this->moduleDependencies) {
-            $moduleApi = $this->getBootstrappedOmekaInstance()->getModuleApi();
+            $moduleApi = new ModuleApi($this->getBootstrappedOmekaInstance());
 
             foreach ($this->moduleDependencies as $dependency) {
                 if (!$moduleApi->isActive($dependency)) {
@@ -421,6 +427,24 @@ abstract class AbstractCommand extends Command
     /** The running Omeka S, installed or not (core:status, core:install, ...). */
     public function getBootstrappedOmekaInstance(): OmekaInstance {
         return $this->omekaContext()->bootstrappedInstance();
+    }
+
+    /** This command's module API, made once: a reload and the reads after it go through the same object. */
+    protected function moduleApi(): ModuleApi
+    {
+        return $this->moduleApi ??= new ModuleApi($this->getOmekaInstance());
+    }
+
+    /** This command's theme API, made once: a reload and the reads after it go through the same object. */
+    protected function themeApi(): ThemeApi
+    {
+        return $this->themeApi ??= new ThemeApi($this->getOmekaInstance());
+    }
+
+    /** This command's site API, made once: a reload and the reads after it go through the same object. */
+    protected function siteApi(): SiteApi
+    {
+        return $this->siteApi ??= new SiteApi($this->getOmekaInstance());
     }
 
     protected function ensureOmekaInstance(): void {

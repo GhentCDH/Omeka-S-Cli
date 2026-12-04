@@ -25,7 +25,7 @@ class ModulesCommand extends AbstractCommand
     {
         $format = $this->getOutputFormat('table');
 
-        $moduleApi = $this->getOmekaInstance()->getModuleApi();
+        $moduleApi = $this->moduleApi();
 
         $modules = $moduleApi->getModules();
 

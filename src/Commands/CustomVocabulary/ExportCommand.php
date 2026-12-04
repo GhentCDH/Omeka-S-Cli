@@ -36,7 +36,7 @@ class ExportCommand extends AbstractCustomVocabularyCommand
         $vocabularyId = $existingVocabulary->id();
 
         // Export
-        $importExport = new CustomVocabImportExport($api, new OmekaCatalog($omekaInstance->getServiceManager()));
+        $importExport = new CustomVocabImportExport($api, new OmekaCatalog($omekaInstance));
         $exportContent = $importExport->getExport($vocabularyId, $itemSetProperty);
         if ($exportContent === false) {
             throw new Exception("Custom vocabulary '{$existingVocabulary->label()}' cannot be exported.");

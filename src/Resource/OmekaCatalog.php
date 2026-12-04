@@ -4,6 +4,7 @@ namespace OSC\Resource;
 use Laminas\ServiceManager\ServiceManager;
 use Omeka\Api\Exception\NotFoundException;
 use Omeka\Api\Manager as ApiManager;
+use OSC\Omeka\OmekaInstance;
 use OSC\Omeka\SiteApi;
 use Throwable;
 
@@ -17,8 +18,11 @@ class OmekaCatalog implements Catalog
     /** @var array<string,mixed> */
     private array $memo = [];
 
-    public function __construct(private ServiceManager $services)
+    private ServiceManager $services;
+
+    public function __construct(private OmekaInstance $instance)
     {
+        $this->services = $instance->getServiceManager();
     }
 
     public function namespaceForPrefix(string $prefix): ?string
@@ -70,7 +74,7 @@ class OmekaCatalog implements Catalog
     public function siteId(string $slugOrTitle): ?int
     {
         return $this->memo("site:{$slugOrTitle}", function () use ($slugOrTitle) {
-            $sites = new SiteApi($this->services);
+            $sites = new SiteApi($this->instance);
             $site = $sites->findSiteBySlug($slugOrTitle) ?? $sites->findSiteByTitle($slugOrTitle);
             if ($site === null) {
                 // the Playground matches slugs and titles case-insensitively

@@ -130,7 +130,7 @@ class UpdateCommand extends AbstractModuleCommand
     protected function collectModulesToUpdate(): array
     {
         $moduleIds = [];
-        foreach ($this->getOmekaInstance()->getModuleApi()->getModules() as $module) {
+        foreach ($this->moduleApi()->getModules() as $module) {
             $moduleInfo = $this->formatModuleStatus($module);
             if (!$moduleInfo['updateAvailable']) {
                 continue;
