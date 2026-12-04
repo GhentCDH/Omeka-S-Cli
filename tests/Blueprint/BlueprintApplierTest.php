@@ -22,12 +22,14 @@ use OSC\Omeka\SiteApi;
 use OSC\Resource\PortableJsonLd;
 use OSC\Resource\ResourceImportException;
 use OSC\Resource\SimpleContentMapper;
+use OSC\Cli\Reporter;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
 
 #[CoversClass(BlueprintApplier::class)]
+#[UsesClass(Reporter::class)]
 #[UsesClass(\OSC\Downloader\AddonResolver::class)]
 #[UsesClass(Blueprint::class)]
 #[UsesClass(InstalledAddons::class)]
@@ -84,8 +86,9 @@ class BlueprintApplierTest extends TestCase
     private function applyFiles(array $files, bool $dryRun = false): void
     {
         $command = $this->createMock(AbstractCommand::class);
+        $reporter = $this->createStub(Reporter::class);
         $command->method('resolveOmekaPath')->willReturn($this->dir . '/omeka');
-        (new BlueprintApplier($command, $dryRun))->applyModulesAndThemes(new Blueprint(['files' => $files]));
+        (new BlueprintApplier($command, $reporter, $dryRun))->applyModulesAndThemes(new Blueprint(['files' => $files]));
     }
 
     public function testCopiesAFileAndCreatesMissingDirectories(): void
@@ -182,11 +185,12 @@ class BlueprintApplierTest extends TestCase
     {
         $notes = [];
         $command = $this->createMock(AbstractCommand::class);
+        $reporter = $this->createMock(Reporter::class);
         $command->method('resolveOmekaPath')->willReturn($this->dir . '/omeka');
-        $command->method('note')->willReturnCallback(function (string $message) use (&$notes) {
+        $reporter->method('note')->willReturnCallback(function (string $message) use (&$notes) {
             $notes[] = $message;
         });
-        (new BlueprintApplier($command, true, $update))->applyModulesAndThemes(new Blueprint($blueprint));
+        (new BlueprintApplier($command, $reporter, true, $update))->applyModulesAndThemes(new Blueprint($blueprint));
         return $notes;
     }
 
@@ -201,14 +205,15 @@ class BlueprintApplierTest extends TestCase
     {
         $lines = [];
         $command = $this->createMock(AbstractCommand::class);
+        $reporter = $this->createMock(Reporter::class);
         $command->method('resolveOmekaPath')->willReturn($this->dir . '/omeka');
-        $command->method('note')->willReturnCallback(function (string $message) use (&$lines) {
+        $reporter->method('note')->willReturnCallback(function (string $message) use (&$lines) {
             $lines[] = $message;
         });
-        $command->method('section')->willReturnCallback(function (string $title, ?string $detail = null, ?string $status = null) use (&$lines) {
+        $reporter->method('section')->willReturnCallback(function (string $title, ?string $detail = null, ?string $status = null) use (&$lines) {
             $lines[] = "{$title}: " . ($status ?? 'run');
         });
-        (new BlueprintApplier($command, true, false, $skip))->applyDownloads(new Blueprint($blueprint));
+        (new BlueprintApplier($command, $reporter, true, false, $skip))->applyDownloads(new Blueprint($blueprint));
         return $lines;
     }
 
@@ -339,8 +344,9 @@ class BlueprintApplierTest extends TestCase
         $notes = [];
         $warnings = [];
         $command = $this->createMock(AbstractCommand::class);
-        $command->method('note')->willReturnCallback(function (string $m) use (&$notes) { $notes[] = $m; });
-        $command->method('warn')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
+        $reporter = $this->createMock(Reporter::class);
+        $reporter->method('note')->willReturnCallback(function (string $m) use (&$notes) { $notes[] = $m; });
+        $reporter->method('warn')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
         if ($siteApi) {
             $instance = $this->createMock(OmekaInstance::class);
             $instance->method('getSiteApi')->willReturn($siteApi);
@@ -348,7 +354,7 @@ class BlueprintApplierTest extends TestCase
         } else {
             $command->method('getOmekaInstance')->willThrowException(new Exception('Omeka S is not installed.'));
         }
-        (new BlueprintApplier($command, true, $update))->applyConfiguration(new Blueprint(['sites' => $sites]));
+        (new BlueprintApplier($command, $reporter, true, $update))->applyConfiguration(new Blueprint(['sites' => $sites]));
         return [$notes, $warnings];
     }
 
@@ -369,10 +375,11 @@ class BlueprintApplierTest extends TestCase
         $notes = [];
         $sections = [];
         $command = $this->createMock(AbstractCommand::class);
-        $command->method('note')->willReturnCallback(function (string $m) use (&$notes) { $notes[] = $m; });
-        $command->method('section')->willReturnCallback(function (string $label) use (&$sections) { $sections[] = $label; });
+        $reporter = $this->createMock(Reporter::class);
+        $reporter->method('note')->willReturnCallback(function (string $m) use (&$notes) { $notes[] = $m; });
+        $reporter->method('section')->willReturnCallback(function (string $label) use (&$sections) { $sections[] = $label; });
 
-        (new BlueprintApplier($command, true))->applyConfiguration(new Blueprint([
+        (new BlueprintApplier($command, $reporter, true))->applyConfiguration(new Blueprint([
             'itemSets' => [['title' => 'Paintings']],
             'items' => [['title' => 'Mona Lisa']],
             'x-omeka-s-cli' => [
@@ -397,14 +404,15 @@ class BlueprintApplierTest extends TestCase
         $notes = [];
         $skipped = [];
         $command = $this->createMock(AbstractCommand::class);
-        $command->method('note')->willReturnCallback(function (string $m) use (&$notes) { $notes[] = $m; });
-        $command->method('section')->willReturnCallback(function (string $label, $x = null, ?string $status = null) use (&$skipped) {
+        $reporter = $this->createMock(Reporter::class);
+        $reporter->method('note')->willReturnCallback(function (string $m) use (&$notes) { $notes[] = $m; });
+        $reporter->method('section')->willReturnCallback(function (string $label, $x = null, ?string $status = null) use (&$skipped) {
             if ($status !== null) {
                 $skipped[$label] = $status;
             }
         });
 
-        (new BlueprintApplier($command, true, false, ['items']))->applyConfiguration(new Blueprint(['items' => [['title' => 'Mona Lisa']]]));
+        (new BlueprintApplier($command, $reporter, true, false, ['items']))->applyConfiguration(new Blueprint(['items' => [['title' => 'Mona Lisa']]]));
 
         $this->assertSame([], $notes);
         $this->assertSame('skipped (--skip)', $skipped['Items']);
@@ -534,9 +542,10 @@ class BlueprintApplierTest extends TestCase
      * ('item' or 'item set') and the import config, and may throw.
      *
      * @param array<string,AbstractCommand>|null $commands Replaces the fake commands when given
+     * @param Reporter|null                      $reporter Replaces the reporter that records the warnings
      * @return array{0: BlueprintApplier, 1: string[]} [the applier, the warnings]
      */
-    private function applyContent(array $blueprint, \Closure $onImport, ?array $commands = null): array
+    private function applyContent(array $blueprint, \Closure $onImport, ?array $commands = null, ?Reporter $reporter = null): array
     {
         $warnings = [];
         $commands ??= [
@@ -548,9 +557,12 @@ class BlueprintApplierTest extends TestCase
         $command = $this->createMock(AbstractCommand::class);
         $command->method('app')->willReturn($app);
         $command->method('resolveOmekaPath')->willReturn($this->dir . '/omeka');
-        $command->method('warn')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
+        if ($reporter === null) {
+            $reporter = $this->createMock(Reporter::class);
+            $reporter->method('warn')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
+        }
 
-        $applier = new BlueprintApplier($command);
+        $applier = new BlueprintApplier($command, $reporter);
         $applier->applyConfiguration(new Blueprint($blueprint));
         return [$applier, $warnings];
     }
@@ -564,6 +576,22 @@ class BlueprintApplierTest extends TestCase
             }
             $imported[] = "{$kind} " . ($config['title'] ?? basename((string) ($config['source'] ?? '?')));
         };
+    }
+
+    public function testSubCommandsRunAtTheDeployVerbosity(): void
+    {
+        $import = $this->fakeImportCommand('item:import', fn() => null);
+        $reporter = $this->createStub(Reporter::class);
+        $reporter->method('level')->willReturn(Reporter::QUIET);
+
+        $this->applyContent(
+            ['items' => [['title' => 'Mona Lisa']]],
+            fn() => null,
+            ['item:import' => $import, 'item-set:import' => $this->fakeImportCommand('item-set:import', fn() => null)],
+            $reporter
+        );
+
+        $this->assertSame(0, $import->values()['verbosity']);
     }
 
     public function testAContentErrorStopsTheDeployByDefault(): void

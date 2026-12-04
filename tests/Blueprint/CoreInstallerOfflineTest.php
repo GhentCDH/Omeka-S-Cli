@@ -6,11 +6,13 @@ use OSC\Blueprint\CoreInstaller;
 use OSC\Commands\AbstractCommand;
 use OSC\Exceptions\OfflineException;
 use OSC\Helper\Offline;
+use OSC\Cli\Reporter;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CoreInstaller::class)]
+#[UsesClass(Reporter::class)]
 #[UsesClass(Blueprint::class)]
 #[UsesClass(Offline::class)]
 #[UsesClass(OfflineException::class)]
@@ -42,6 +44,6 @@ class CoreInstallerOfflineTest extends TestCase
         $this->expectException(OfflineException::class);
         $this->expectExceptionMessage('Set preferredVersions.omeka (or x-omeka-s-cli.install.source) in the blueprint');
 
-        (new CoreInstaller($command))->download(new Blueprint([]), '/tmp/omeka-s-offline-test');
+        (new CoreInstaller($command, $this->createStub(Reporter::class)))->download(new Blueprint([]), '/tmp/omeka-s-offline-test');
     }
 }
