@@ -19,7 +19,7 @@ class VersionCommand extends AbstractModuleCommand
 
     public function execute(?bool $installed): void
     {
-        $serviceManager = $this->getOmekaInstance(false)->getServiceManager();
+        $serviceManager = $this->getBootstrappedOmekaInstance()->getServiceManager();
 
         /** @var Status $status */
         $status = $serviceManager->get('Omeka\Status');

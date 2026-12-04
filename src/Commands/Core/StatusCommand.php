@@ -16,7 +16,7 @@ class StatusCommand extends AbstractCommand
     }
 
     public function execute(): int {
-        $serviceManager = $this->getOmekaInstance(false)->getServiceManager();
+        $serviceManager = $this->getBootstrappedOmekaInstance()->getServiceManager();
 
         /** @var Status $status */
         $status = $serviceManager->get('Omeka\Status');

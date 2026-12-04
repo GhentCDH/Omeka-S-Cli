@@ -9,13 +9,11 @@ use OSC\Cli\Reporter;
 use Exception;
 use OSC\Exceptions\IgnoredNotFoundException;
 use OSC\Helper\Offline;
-use OSC\Helper\Path;
-use OSC\Helper\OmekaVersion;
 use OSC\Manager\Module\Manager as ModuleRepositoryManager;
 use OSC\Manager\Theme\Manager as ThemeRepositoryManager;
 use OSC\Omeka\OmekaDotOrgApi;
 use OSC\Omeka\OmekaInstance;
-use OSC\Omeka\OmekaInstanceFactory;
+use OSC\Omeka\OmekaContext;
 use Throwable;
 
 abstract class AbstractCommand extends Command
@@ -42,6 +40,9 @@ abstract class AbstractCommand extends Command
 
     protected array $moduleDependencies = [];
 
+    private ?OmekaContext $omekaContext = null;
+    private ?string $omekaContextBasePath = null;
+
     public function __construct(string $_name, string $_desc = '', bool $_allowUnknown = false, ?App $_app = null)
     {
         parent::__construct($_name, $_desc, $_allowUnknown, $_app);
@@ -54,7 +55,7 @@ abstract class AbstractCommand extends Command
     public function init(): void {
         // check module dependencies
         if ($this->moduleDependencies) {
-            $moduleApi = $this->getOmekaInstance(false)->getModuleApi();
+            $moduleApi = $this->getBootstrappedOmekaInstance()->getModuleApi();
 
             foreach ($this->moduleDependencies as $dependency) {
                 if (!$moduleApi->isActive($dependency)) {
@@ -382,32 +383,16 @@ abstract class AbstractCommand extends Command
     }
 
     /**
-     * Resolve the Omeka S installation path.
-     *
-     * An explicit --base-path is strict: if it is given but does not exist or is not an Omeka
-     * installation, this throws (a deliberate user error). When no --base-path is given it searches
-     * upward from the current directory and returns null when nothing is found — so callers can decide
-     * whether loading the instance is worthwhile. Only inspects the directory layout (via isOmekaDir);
-     * it does not bootstrap Omeka.
-     *
-     * @return string|null The resolved Omeka S base path, or null when no --base-path was given and
-     *                     none was found by searching from the current directory
-     * @throws Exception When an explicit --base-path is given but does not exist / is not an Omeka dir
+     * Where this command's Omeka S is: built from its --base-path value and the working directory, and
+     * built again when the --base-path value changes (an orchestrator may prime another one).
      */
-    protected function findOmekaPath(): ?string {
+    protected function omekaContext(): OmekaContext {
         $basePath = $this->values()['basePath'] ?? null;
-        if ($basePath) {
-            $resolved = realpath(Path::toAbsolutePath(rtrim($basePath, DIRECTORY_SEPARATOR), $this->getCwd()));
-            if ($resolved === false) {
-                throw new Exception("The provided base path does not exist.");
-            }
-            if (!$this->isOmekaDir($resolved)) {
-                throw new Exception("The provided base path {$resolved} does not contain a valid Omeka S context.");
-            }
-            return $resolved;
+        if ($this->omekaContext === null || $this->omekaContextBasePath !== $basePath) {
+            $this->omekaContext = new OmekaContext($basePath, $this->getCwd(), $this->reporter());
+            $this->omekaContextBasePath = $basePath;
         }
-
-        return $this->searchOmekaDir();
+        return $this->omekaContext;
     }
 
     /**
@@ -416,41 +401,26 @@ abstract class AbstractCommand extends Command
      *
      * Soft only for auto-detection: when no --base-path is given it returns false if the current
      * directory is not inside an instance. An explicit but invalid --base-path still throws (that is a
-     * deliberate user error, per findOmekaPath()).
+     * deliberate user error).
      *
-     * @return bool
      * @throws Exception When an explicit --base-path is given but is invalid
      */
     public function hasOmekaInstance(): bool {
-        return $this->findOmekaPath() !== null;
+        return $this->omekaContext()->isAvailable();
     }
 
     protected function getOmekaPath(): string {
-        static $basePath = null;
-        if ($basePath) {
-            return $basePath;
-        }
-
-        $basePath = $this->findOmekaPath();
-        if (!$basePath) {
-            throw new Exception("Could not find a valid Omeka S context.");
-        }
-
-        $this->debug("Omeka S found at {$basePath}", true);
-
-        return $basePath;
+        return $this->omekaContext()->path();
     }
 
-    public function getOmekaInstance(bool $elevated = true): OmekaInstance {
-        $instance = OmekaInstanceFactory::createInstance($this->getOmekaPath());
-        if ($elevated) {
-            // check if omeka is installed
-            if (!$instance->getStatus()->isInstalled()) {
-                throw new Exception("Omeka S is not installed.");
-            }
-            $instance->elevatePrivileges();
-        }
-        return $instance;
+    /** The running Omeka S: installed, with the identity of an active global administrator. */
+    public function getOmekaInstance(): OmekaInstance {
+        return $this->omekaContext()->installedInstance();
+    }
+
+    /** The running Omeka S, installed or not (core:status, core:install, ...). */
+    public function getBootstrappedOmekaInstance(): OmekaInstance {
+        return $this->omekaContext()->bootstrappedInstance();
     }
 
     protected function ensureOmekaInstance(): void {
@@ -505,13 +475,10 @@ abstract class AbstractCommand extends Command
     }
 
     protected function getOmekaVersion(): string {
-        static $version = null;
-
-        if ($version) {
-            return $version;
+        $version = $this->omekaContext()->version();
+        if ($version === null) {
+            throw new Exception("Could not read the Omeka S version from {$this->getOmekaPath()}/application/Module.php.");
         }
-
-        $version = OmekaVersion::getVersion($this->getOmekaPath());
         return $version;
     }
 
@@ -523,44 +490,14 @@ abstract class AbstractCommand extends Command
         return $this->themeRepositoryManager;
     }
 
-    # check for
-    # - /config/database.ini
-    # - /bootstrap.php
-    # - /application/config/application.config.php
+    /** Whether $dir has the files and folders of an Omeka S installation. */
     public function isOmekaDir($dir): bool
     {
-        $dir = rtrim($dir, DIRECTORY_SEPARATOR);
-        if (
-            file_exists( join(DIRECTORY_SEPARATOR, [$dir, '/bootstrap.php']))
-            && file_exists( join(DIRECTORY_SEPARATOR, [$dir, '/application/config/application.config.php']))
-            && file_exists(join(DIRECTORY_SEPARATOR, [$dir, '/modules']))
-            && file_exists(join(DIRECTORY_SEPARATOR, [$dir, '/themes']))
-            && file_exists(join(DIRECTORY_SEPARATOR, [$dir, '/files']))
-        )
-        {
-            return true;
-        }
-        return false;
+        return OmekaContext::isOmekaDir($dir);
     }
 
     protected function getCwd(): string
     {
         return defined('OMEKA_S_CLI_CWD') ? OMEKA_S_CLI_CWD : getcwd();
-    }
-
-    // search for Omeka S context from current directory
-    private function searchOmekaDir(): ?string
-    {
-        $cwd = $this->getCwd();
-        $dir = realpath($cwd);
-        while ($dir !== false && $dir !== '/' && !$this->isOmekaDir($dir)) {
-            $dir = realpath($dir . '/..');
-        }
-
-        if ($dir !== false && $dir !== '/') {
-            return $dir;
-        }
-
-        return null;
     }
 }

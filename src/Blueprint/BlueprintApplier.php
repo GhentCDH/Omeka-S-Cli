@@ -217,7 +217,7 @@ class BlueprintApplier
         }
 
         // snapshot current states once, to skip modules already in their target state (cheap re-deploys)
-        $moduleApi = $this->command->getOmekaInstance(false)->getModuleApi();
+        $moduleApi = $this->command->getBootstrappedOmekaInstance()->getModuleApi();
         foreach ($modules as $module) {
             $name = $module['name'];
             $state = $module['state'];

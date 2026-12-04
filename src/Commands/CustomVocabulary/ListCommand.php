@@ -15,7 +15,7 @@ class ListCommand extends AbstractCustomVocabularyCommand
         $format = $this->getOutputFormat('table');
 
         // Get Omeka instance and API
-        $api = $this->getOmekaInstance(false)->getApi();
+        $api = $this->getBootstrappedOmekaInstance()->getApi();
 
         // Get vocabularies
         $vocabularies = $api->search('custom_vocabs')->getContent();
