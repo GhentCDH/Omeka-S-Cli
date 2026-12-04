@@ -93,17 +93,17 @@ abstract class AbstractCommand extends Command
     }
 
     public function optionEnv(): static {
-        $this->option('-e --env', 'Output ENV variable', 'boolval', false)->on([$this, 'beQuiet']);
+        $this->option('-e --env', 'Output ENV variable', 'boolval', false);
         return $this;
     }
 
     public function optionTable(): static {
-        $this->option('-t --table', 'Output text table', 'boolval', false)->on([$this, 'beQuiet']);
+        $this->option('-t --table', 'Output text table', 'boolval', false);
         return $this;
     }
 
     public function optionJson(): static {
-        $this->option('-j --json', 'Output json', 'boolval', false)->on([$this, 'beQuiet']);
+        $this->option('-j --json', 'Output json', 'boolval', false);
         return $this;
     }
 
@@ -118,7 +118,7 @@ abstract class AbstractCommand extends Command
     }
 
     public function optionCSV(): static {
-        $this->option('-c --csv', 'Output csv', 'boolval', false)->on([$this, 'beQuiet']);
+        $this->option('-c --csv', 'Output csv', 'boolval', false);
         return $this;
     }
 
