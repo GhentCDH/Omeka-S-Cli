@@ -21,7 +21,6 @@ class DeleteCommand extends AbstractCustomVocabularyCommand
         $existingCustomVocabulary = $this->requireCustomVocabulary($identifier, $api, self::SEARCH_BY_BOTH, $ignoreNotFound);
 
         // Delete resource template
-        $this->getOmekaInstance()->elevatePrivileges();
         $api->delete('custom_vocabs', [ 'id' => $existingCustomVocabulary->id() ]);
 
         $this->ok("Custom vocabulary '{$existingCustomVocabulary->label()}' deleted.", true);

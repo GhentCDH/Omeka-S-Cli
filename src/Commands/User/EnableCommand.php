@@ -25,7 +25,6 @@ class EnableCommand extends AbstractUserCommand
         }
 
         // Enable user
-        $this->getOmekaInstance()->elevatePrivileges();
 
         $userEntity = $userRepresentation->getEntity();
         $userEntity->setIsActive(true);

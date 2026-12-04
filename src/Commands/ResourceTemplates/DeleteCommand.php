@@ -30,7 +30,6 @@ class DeleteCommand extends AbstractResourceTemplateCommand
         }
 
         // Delete resource template
-        $this->getOmekaInstance()->elevatePrivileges();
         $api->delete('resource_templates', [ 'id' => $existingResourceTemplate->id() ]);
 
         $this->ok("Resource template '{$existingResourceTemplate->label()}' deleted.", true);

@@ -2,54 +2,26 @@
 
 namespace OSC\Omeka;
 
-use Exception;
 use Laminas\Mvc\Application;
-use Omeka\Mvc\Status;
+use Laminas\ServiceManager\ServiceManager;
 use Omeka\Api\Manager as ApiManager;
+use Omeka\Mvc\Status;
 
+/**
+ * A running Omeka S in this process. It exists only after the bootstrap (OmekaInstanceFactory); where
+ * Omeka S is and whether it is installed is OmekaContext's business.
+ */
 class OmekaInstance
 {
-    protected ?Application $application;
-
     private string $path;
 
-    public function __construct(string $path)
+    public function __construct(string $path, private Application $application)
     {
         $this->path = rtrim($path, DIRECTORY_SEPARATOR);
     }
 
-    public function init(): ?Application
+    public function getApplication(): Application
     {
-        try {
-            // get current working directory
-            $cwd = getcwd();
-
-            ob_start();
-            // bootstrap Omeka S
-            require $this->path . "/bootstrap.php";
-
-            // initialize the application
-            $this->application = \Omeka\Mvc\Application::init(require $this->path . '/application/config/application.config.php');
-            $this->application->run();
-
-            ob_end_clean();
-
-            // restore current working directory
-            if ($cwd) {
-                chdir($cwd);
-            }
-
-            return $this->application;
-        } catch (Exception $e) {
-            throw new Exception("Failed to initialize Omeka S instance: " . $e->getMessage(), 0, $e);
-        }
-    }
-
-    public function getApplication(): ?Application
-    {
-        if (!$this->application) {
-            $this->init();
-        }
         return $this->application;
     }
 
@@ -68,23 +40,8 @@ class OmekaInstance
         return $this->getServiceManager()->get('Omeka\Status');
     }
 
-    public function getServiceManager(): ?\Laminas\ServiceManager\ServiceManager
+    public function getServiceManager(): ServiceManager
     {
-        return $this->getApplication()->getServiceManager();
-    }
-
-    public function elevatePrivileges(): void
-    {
-        try {
-            $serviceLocator = $this->getServiceManager();
-            $auth = $serviceLocator->get('Omeka\AuthenticationService');
-
-            $entityManager = $serviceLocator->get('Omeka\EntityManager');
-            $userRepository = $entityManager->getRepository('Omeka\Entity\User');
-            $identity = $userRepository->findOneBy(['role' => 'global_admin', 'isActive' => true]);
-            $auth->getStorage()->write($identity);
-        } catch (\Throwable $e) {
-            throw new Exception("Failed to elevate privileges.");
-        }
+        return $this->application->getServiceManager();
     }
 }

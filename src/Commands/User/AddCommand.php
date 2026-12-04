@@ -54,7 +54,6 @@ class AddCommand extends AbstractUserCommand
         $userData = array_filter($userData, fn($value) => $value !== null);
 
         // Create user
-        $this->getOmekaInstance()->elevatePrivileges();
         $response = $api->create('users', $userData);
         if (!$response) {
             throw new ErrorException("Failed to create user '{$email}'.");

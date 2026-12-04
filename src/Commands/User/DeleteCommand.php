@@ -21,7 +21,6 @@ class DeleteCommand extends AbstractUserCommand
         $userId = $userRepresentation->id();
 
         // Delete user
-        $this->getOmekaInstance()->elevatePrivileges();
         $api->delete('users', [ 'id' => $userId ]);
 
         $this->ok("User '{$userRepresentation->email()}' deleted.", true);

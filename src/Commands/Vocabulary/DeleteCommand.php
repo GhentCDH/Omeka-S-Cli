@@ -25,7 +25,6 @@ class DeleteCommand extends AbstractVocabularyCommand
         }
 
         // Delete vocabulary
-        $this->getOmekaInstance()->elevatePrivileges();
         $api->delete('vocabularies', [ 'id' => $vocabularyRepresentation->id() ]);
 
         $this->ok("Vocabulary '{$vocabularyRepresentation->label()}' deleted.", true);

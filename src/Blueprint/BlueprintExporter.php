@@ -27,6 +27,10 @@ class BlueprintExporter
     /** @var string[] Prefixes of vocabularies whose source could not be resolved. */
     private array $unresolvedVocabularies = [];
 
+    /**
+     * @param OmekaInstance $instance An installed, elevated instance (OmekaContext::installedInstance()): private
+     *                                sites are invisible to an anonymous identity
+     */
     public function __construct(
         private OmekaInstance $instance,
         private ?string $omekaVersion = null,
@@ -155,8 +159,6 @@ class BlueprintExporter
      */
     private function exportSites(bool $withPermissions): array
     {
-        // private sites are invisible to an anonymous identity
-        $this->instance->elevatePrivileges();
         $siteApi = new SiteApi($this->instance);
         $defaultSiteId = $siteApi->getDefaultSiteId();
 
