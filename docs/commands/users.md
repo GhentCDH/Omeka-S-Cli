@@ -45,7 +45,7 @@ exists, 1 when it does not.
 --8<-- "docs/examples/users.sh:exists"
 ```
 
-`user:exists` also prints a message on standard output; `--quiet` suppresses it.
+`user:exists` also prints a message on standard error; `--quiet` suppresses it.
 
 ## List users
 

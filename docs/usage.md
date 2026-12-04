@@ -96,8 +96,9 @@ printed, even with `--quiet`:
 Module 'Common' already exists in '/var/www/omeka-s/modules/Common'. Use the --force option to download anyway.
 ```
 
-Errors go to standard error, everything else (including warnings) to standard output. Messages are coloured, also when the
-output is redirected to a file; set the `NO_COLOR` environment variable to turn the colours off:
+Messages (errors, warnings and the rest) go to standard error, data (tables, JSON, CSV, exported files) to standard
+output, so redirecting or piping the output never mixes the two. Messages are coloured, also when written to a file;
+set `NO_COLOR` to turn the colours off:
 
 ```bash
 --8<-- "docs/examples/usage.sh:no-color"
@@ -132,8 +133,8 @@ id,display_name,email,is_active,role
 ```
 
 In the table and CSV formats, `true`/`false` become `yes`/`no` and a missing value becomes `unknown`;
-JSON keeps the real values. `--json` and `--csv` also silence the info and warning messages, so the
-output is safe to parse. For scripts, use `--json` and [jq](https://jqlang.org/):
+JSON keeps the real values. Messages go to standard error, so the output is safe to parse; add `--quiet` to
+hide the info and warning messages as well. For scripts, use `--json` and [jq](https://jqlang.org/):
 
 ```bash
 --8<-- "docs/examples/usage.sh:jq"
@@ -302,7 +303,7 @@ Offline: latest versions not checked.
 In offline mode:
 
 - `module:list`, `theme:list`, `module:status` and `theme:status` work, without the latest version and
-  the update columns. The note is hidden with `--json`, `--csv` and `--quiet`.
+  the update columns. The note is printed on standard error and hidden with `--quiet`.
 - `module:download` and `theme:download` of a release ZIP (URL or file) or a git repository work as
   usual. A download by name of an add-on that is already on disk gives the usual "already exists"
   warning (exit code 0). A download by name of anything else fails, since it needs the repositories.
