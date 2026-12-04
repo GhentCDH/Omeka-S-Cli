@@ -24,7 +24,7 @@ class ListCommand extends AbstractThemeCommand
         }
         $format = $this->getOutputFormat('table');
 
-        $themes = $this->getOmekaInstance()->getThemeApi()->getThemes();
+        $themes = $this->themeApi()->getThemes();
 
         $output = [];
         foreach ($themes as $theme) {

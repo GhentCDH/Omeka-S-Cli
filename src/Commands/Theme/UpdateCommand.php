@@ -82,9 +82,7 @@ class UpdateCommand extends AbstractThemeCommand
     /** Download $uri over the theme in themes/$folder. */
     private function download(string $uri, string $folder, bool $backup): void
     {
-        /** @var DownloadCommand $command */
-        $command = $this->app()->commands()['theme:download'] ?? null;
-        $command && $command->execute($uri, true, $backup, $folder);
+        $this->subCommand('theme:download')->execute($uri, true, $backup, $folder);
     }
 
     /**
@@ -96,7 +94,7 @@ class UpdateCommand extends AbstractThemeCommand
     private function collectThemesToUpdate(): array
     {
         $ids = [];
-        foreach ($this->getOmekaInstance()->getThemeApi()->getThemes() as $theme) {
+        foreach ($this->themeApi()->getThemes() as $theme) {
             if ($this->formatThemeStatus($theme)['updateAvailable']) {
                 $ids[] = $theme->getId();
             }

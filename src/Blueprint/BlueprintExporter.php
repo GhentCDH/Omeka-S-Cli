@@ -1,6 +1,9 @@
 <?php
 namespace OSC\Blueprint;
 
+use OSC\Omeka\SiteApi;
+use OSC\Omeka\ThemeApi;
+use OSC\Omeka\ModuleApi;
 use Omeka\Module\Manager as ModuleManager;
 use Omeka\Site\Theme\Manager as ThemeManager;
 use OSC\Helper\Config\SiteConfig;
@@ -24,6 +27,10 @@ class BlueprintExporter
     /** @var string[] Prefixes of vocabularies whose source could not be resolved. */
     private array $unresolvedVocabularies = [];
 
+    /**
+     * @param OmekaInstance $instance An installed, elevated instance (OmekaContext::installedInstance()): private
+     *                                sites are invisible to an anonymous identity
+     */
     public function __construct(
         private OmekaInstance $instance,
         private ?string $omekaVersion = null,
@@ -70,7 +77,7 @@ class BlueprintExporter
     private function exportModules(): array
     {
         $modules = [];
-        foreach ($this->instance->getModuleApi()->getModules() as $module) {
+        foreach ((new ModuleApi($this->instance))->getModules() as $module) {
             $state = $this->mapModuleState($module->getState());
             if ($state === null) {
                 continue; // not found / invalid — nothing to reproduce
@@ -98,7 +105,7 @@ class BlueprintExporter
     {
         $broken = [ThemeManager::STATE_NOT_FOUND, ThemeManager::STATE_INVALID_INI, ThemeManager::STATE_INVALID_OMEKA_VERSION];
         $themes = [];
-        foreach ($this->instance->getThemeApi()->getThemes() as $theme) {
+        foreach ((new ThemeApi($this->instance))->getThemes() as $theme) {
             if (in_array($theme->getState(), $broken, true)) {
                 continue;
             }
@@ -152,9 +159,7 @@ class BlueprintExporter
      */
     private function exportSites(bool $withPermissions): array
     {
-        // private sites are invisible to an anonymous identity
-        $this->instance->elevatePrivileges();
-        $siteApi = $this->instance->getSiteApi();
+        $siteApi = new SiteApi($this->instance);
         $defaultSiteId = $siteApi->getDefaultSiteId();
 
         $users = [];

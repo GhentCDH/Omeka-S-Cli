@@ -39,7 +39,7 @@ class InstallCommand extends AbstractCommand
         }
 
         // Bootstrap Omeka S
-        $omekaInstance = $this->getOmekaInstance(false);
+        $omekaInstance = $this->getBootstrappedOmekaInstance();
         $serviceManager = $omekaInstance->getServiceManager();
 
         // Check install status

@@ -25,7 +25,6 @@ class DisableCommand extends AbstractUserCommand
         }
 
         // Disable user
-        $this->getOmekaInstance()->elevatePrivileges();
 
         $userEntity = $userRepresentation->getEntity();
         $userEntity->setIsActive(false);

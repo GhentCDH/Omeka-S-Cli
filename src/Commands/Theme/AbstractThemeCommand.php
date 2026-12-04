@@ -37,7 +37,7 @@ abstract class AbstractThemeCommand extends AbstractCommand
     protected function requireTheme(string $themeId, bool $ignoreNotFound = false): Theme
     {
         try {
-            return $this->getOmekaInstance()->getThemeApi()->getTheme($themeId);
+            return $this->themeApi()->getTheme($themeId);
         } catch (NotFoundException $e) {
             $this->skipMissing($e, $ignoreNotFound);
         }

@@ -38,7 +38,6 @@ class DeleteApiKeyCommand extends AbstractUserCommand
         }
 
         // Delete API key
-        $this->getOmekaInstance()->elevatePrivileges();
         $em->remove($apiKey);
         $em->flush();
 

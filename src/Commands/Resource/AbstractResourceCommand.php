@@ -126,7 +126,7 @@ abstract class AbstractResourceCommand extends AbstractCommand
 
     protected function catalog(OmekaInstance $instance): OmekaCatalog
     {
-        return $this->catalog ??= new OmekaCatalog($instance->getServiceManager());
+        return $this->catalog ??= new OmekaCatalog($instance);
     }
 
     /** "items" / "item sets". */

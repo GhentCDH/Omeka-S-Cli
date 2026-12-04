@@ -41,7 +41,7 @@ abstract class AbstractModuleCommand extends AbstractCommand
     protected function requireModule(string $moduleId, bool $ignoreNotFound = false): Module
     {
         try {
-            return $this->getOmekaInstance()->getModuleApi()->getModule($moduleId);
+            return $this->moduleApi()->getModule($moduleId);
         } catch (NotFoundException $e) {
             $this->skipMissing($e, $ignoreNotFound);
         }
@@ -62,7 +62,7 @@ abstract class AbstractModuleCommand extends AbstractCommand
     protected function collectModuleIdsByState(array $states): array
     {
         $moduleIds = [];
-        foreach ($this->getOmekaInstance()->getModuleApi()->getModules() as $module) {
+        foreach ($this->moduleApi()->getModules() as $module) {
             if (in_array($module->getState(), $states, true)) {
                 $moduleIds[] = $module->getId();
             }

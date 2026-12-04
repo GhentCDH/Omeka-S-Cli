@@ -348,13 +348,19 @@ class BlueprintApplierTest extends TestCase
         $reporter->method('note')->willReturnCallback(function (string $m) use (&$notes) { $notes[] = $m; });
         $reporter->method('warn')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
         if ($siteApi) {
-            $instance = $this->createMock(OmekaInstance::class);
-            $instance->method('getSiteApi')->willReturn($siteApi);
-            $command->method('getOmekaInstance')->willReturn($instance);
+            $command->method('getOmekaInstance')->willReturn($this->createStub(OmekaInstance::class));
         } else {
             $command->method('getOmekaInstance')->willThrowException(new Exception('Omeka S is not installed.'));
         }
-        (new BlueprintApplier($command, $reporter, true, $update))->applyConfiguration(new Blueprint(['sites' => $sites]));
+        $applier = new class ($command, $reporter, true, $update) extends BlueprintApplier {
+            public ?SiteApi $siteApi = null;
+            protected function newSiteApi(OmekaInstance $instance): SiteApi
+            {
+                return $this->siteApi;
+            }
+        };
+        $applier->siteApi = $siteApi;
+        $applier->applyConfiguration(new Blueprint(['sites' => $sites]));
         return [$notes, $warnings];
     }
 

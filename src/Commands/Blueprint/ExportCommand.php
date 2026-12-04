@@ -4,6 +4,7 @@ namespace OSC\Commands\Blueprint;
 use Exception;
 use OSC\Blueprint\BlueprintExporter;
 use OSC\Blueprint\ExportOptions;
+use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Helper\Path;
 
 class ExportCommand extends AbstractBlueprintCommand
@@ -29,9 +30,10 @@ class ExportCommand extends AbstractBlueprintCommand
         // validate the options before touching the instance
         $options = ExportOptions::fromInclude($include);
 
-        $instance = $this->getOmekaInstance(false);
-        if (!$instance->getStatus()->isInstalled()) {
-            throw new Exception('Omeka S is not installed at this location; there is nothing to export.');
+        try {
+            $instance = $this->getOmekaInstance();
+        } catch (OmekaNotInstalledException $e) {
+            throw new Exception('Omeka S is not installed at this location; there is nothing to export.', 0, $e);
         }
 
         $exporter = new BlueprintExporter($instance, $this->getOmekaVersion(), $options);

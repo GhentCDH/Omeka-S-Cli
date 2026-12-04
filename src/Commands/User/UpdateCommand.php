@@ -52,7 +52,6 @@ class UpdateCommand extends AbstractUserCommand
             'o:is_active' => $activate ? true : ($deactivate ? false : $userRepresentation->isActive()),
         ];
 
-        $this->getOmekaInstance()->elevatePrivileges();
         $response = $api->update('users', $userRepresentation->id(), $updateData);
 
         /** @var UserRepresentation $updated */

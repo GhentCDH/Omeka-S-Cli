@@ -24,7 +24,7 @@ class ThemesCommand extends AbstractCommand
     {
         $format = $this->getOutputFormat('table');
 
-        $themeApi = $this->getOmekaInstance()->getThemeApi();
+        $themeApi = $this->themeApi();
 
         $themes = $themeApi->getThemes();
 

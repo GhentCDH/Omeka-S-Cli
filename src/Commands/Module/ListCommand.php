@@ -27,7 +27,7 @@ class ListCommand extends AbstractModuleCommand
         }
         $format = $this->getOutputFormat('table');
 
-        $modules = $this->getOmekaInstance()->getModuleApi()->getModules();
+        $modules = $this->moduleApi()->getModules();
 
         $values = $this->values();
         $stateFilters = array_filter([

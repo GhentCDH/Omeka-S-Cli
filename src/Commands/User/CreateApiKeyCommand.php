@@ -44,7 +44,6 @@ class CreateApiKeyCommand extends AbstractUserCommand
         }
 
         // Create API key
-        $this->getOmekaInstance()->elevatePrivileges();
 
         $apiKey = new ApiKey();
         $apiKey->setId();

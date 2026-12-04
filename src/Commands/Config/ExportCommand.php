@@ -57,7 +57,7 @@ class ExportCommand extends AbstractCommand
         // Build the module → version map and the key → module mapper.
         $moduleVersions = [];
         $moduleIds = [];
-        foreach ($omekaInstance->getModuleApi()->getModules() as $moduleObject) {
+        foreach ($this->moduleApi()->getModules() as $moduleObject) {
             $id = $moduleObject->getId();
             $moduleIds[] = $id;
             $db = $moduleObject->getDb();

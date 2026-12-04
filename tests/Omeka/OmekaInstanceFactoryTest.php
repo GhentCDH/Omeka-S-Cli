@@ -1,0 +1,64 @@
+<?php
+namespace Tests\Omeka;
+
+use Laminas\Mvc\Application;
+use LogicException;
+use OSC\Omeka\OmekaInstance;
+use OSC\Omeka\OmekaInstanceFactory;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+
+/** A factory that counts its bootstraps instead of starting Omeka S. */
+class CountingOmekaInstanceFactory extends OmekaInstanceFactory
+{
+    public static int $bootstraps = 0;
+    public static ?Application $application = null;
+
+    protected static function bootstrap(string $path): OmekaInstance
+    {
+        self::$bootstraps++;
+        return new OmekaInstance($path, self::$application);
+    }
+}
+
+#[CoversClass(OmekaInstanceFactory::class)]
+#[UsesClass(OmekaInstance::class)]
+class OmekaInstanceFactoryTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        CountingOmekaInstanceFactory::$application = $this->createStub(Application::class);
+    }
+
+    protected function tearDown(): void
+    {
+        OmekaInstanceFactory::reset();
+        CountingOmekaInstanceFactory::$bootstraps = 0;
+        CountingOmekaInstanceFactory::$application = null;
+    }
+
+    public function testBootstrapsOncePerProcess(): void
+    {
+        $first = CountingOmekaInstanceFactory::createInstance('/srv/omeka');
+        $second = CountingOmekaInstanceFactory::createInstance('/srv/omeka');
+        $this->assertSame($first, $second);
+        $this->assertSame(1, CountingOmekaInstanceFactory::$bootstraps);
+    }
+
+    public function testTheSameDirectoryWrittenDifferentlyIsTheSameInstance(): void
+    {
+        $first = CountingOmekaInstanceFactory::createInstance('/srv/omeka');
+        $second = CountingOmekaInstanceFactory::createInstance('/srv/omeka/');
+        $this->assertSame($first, $second);
+        $this->assertSame(1, CountingOmekaInstanceFactory::$bootstraps);
+    }
+
+    public function testAnotherDirectoryIsRefused(): void
+    {
+        CountingOmekaInstanceFactory::createInstance('/srv/omeka');
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Omeka S at /srv/omeka is already running in this process; cannot start the one at /srv/other.');
+        CountingOmekaInstanceFactory::createInstance('/srv/other');
+    }
+}

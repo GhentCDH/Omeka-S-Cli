@@ -289,14 +289,14 @@ assert_output_contains "module:status common is 'not_installed'" "not_installed"
 assert_success "module:status common --json"    bash -c "$CLI module:status common --json | jq ."
 assert_success "module:install common"    $CLI module:install common
 run            "clear Common backups of earlier runs"   bash -c "rm -rf ~/.omeka-s-cli/backups/modules/Common"
-assert_success "module:update common:3.4.83 --backup"    $CLI module:update common:3.4.83 --backup
+assert_success "module:update common:3.4.83 --backup (from / with --base-path)"    bash -c "cd / && $CLI module:update common:3.4.83 --backup --base-path /var/www/omeka-s"
 assert_success "module:update --backup keeps the old copy"    bash -c "ls -d ~/.omeka-s-cli/backups/modules/Common/*/config"
 assert_output_contains "module:status common is 'needs_upgrade'" "needs_upgrade"   $CLI module:status common
 assert_success "module:upgrade common"    $CLI module:upgrade common
 assert_output_is "module:list returns one module" "1"   bash -c "$CLI module:list --json  | jq '. | length'"
 assert_success "module:uninstall common"    $CLI module:uninstall common
 assert_success "module:delete common"    $CLI module:delete common
-assert_success "module:download common:3.4.82 --install"    $CLI module:download common:3.4.82 --install
+assert_success "module:download common:3.4.82 --install (from / with --base-path)"    bash -c "cd / && $CLI module:download common:3.4.82 --install --base-path /var/www/omeka-s"
 assert_success "module:update common --upgrade (update to latest version and upgrade)" $CLI module:update common --upgrade
 
 assert_success "module:download log (from zip release, install)"       $CLI module:download https://github.com/Daniel-KM/Omeka-S-module-Log/releases/download/3.4.36/Log-3.4.36.zip --install
@@ -535,7 +535,7 @@ assert_success   "install an older freedom"                      $CLI theme:down
 # the bundled default theme can be outdated too (core:update leaves themes/ alone), so only freedom is checked
 assert_output_contains "theme:update --all --dry-run lists freedom" "would be updated: .*freedom"  $CLI theme:update --all --dry-run
 assert_output_is "--dry-run changed nothing" "1.0.6"             bash -c "$CLI theme:status freedom --json | jq -r '.[0].version'"
-assert_success   "theme:update freedom --backup"                 $CLI theme:update freedom --backup
+assert_success   "theme:update freedom --backup (from / with --base-path)"  bash -c "cd / && $CLI theme:update freedom --backup --base-path /var/www/omeka-s"
 assert_output_is "freedom is up to date" "false"                 bash -c "$CLI theme:status freedom --json | jq -r '.[0].updateAvailable'"
 assert_success   "the backup holds the old copy"                 bash -c "ls -d ~/.omeka-s-cli/backups/themes/freedom/*/config"
 assert_success   "theme:update --all updates the other outdated themes"  $CLI theme:update --all

@@ -2,6 +2,7 @@
 
 namespace Tests\Settings;
 
+use OSC\Omeka\OmekaInstance;
 use Doctrine\DBAL\Connection;
 use Exception;
 use Laminas\ServiceManager\ServiceManager;
@@ -42,6 +43,18 @@ class SettingsImportTest extends TestCase
     }
 
     /**
+     * An Omeka S instance whose service manager is serviceManager($extra).
+     *
+     * @param array<string, object> $extra Additional service id => instance overrides
+     */
+    private function instance(array $extra = []): OmekaInstance
+    {
+        $instance = $this->createStub(OmekaInstance::class);
+        $instance->method('getServiceManager')->willReturn($this->serviceManager($extra));
+        return $instance;
+    }
+
+    /**
      * A mock ModuleManager whose getModules() returns the given id => module map.
      *
      * @param array<string, Module> $modules
@@ -62,7 +75,7 @@ class SettingsImportTest extends TestCase
     {
         // Scope only covers global settings; a site_setting document is skipped without touching services.
         $import = new SettingsImport(
-            $this->serviceManager(),
+            $this->instance(),
             new ModuleSettingsMapper(['Log']),
             new SettingsScope([SettingType::Setting]),
             '4.2.1',
@@ -78,7 +91,7 @@ class SettingsImportTest extends TestCase
     public function testCoreVersionMismatchThrowsUnderStrict(): void
     {
         $import = new SettingsImport(
-            $this->serviceManager(),
+            $this->instance(),
             new ModuleSettingsMapper(['Log']),
             SettingsScope::all(),
             '4.2.1',
@@ -94,7 +107,7 @@ class SettingsImportTest extends TestCase
     {
         // Dry run: no settings service write is made, so the mocked settings service is untouched.
         $import = new SettingsImport(
-            $this->serviceManager(),
+            $this->instance(),
             new ModuleSettingsMapper(['Log']),
             SettingsScope::all(),
             '4.2.1',
@@ -116,7 +129,7 @@ class SettingsImportTest extends TestCase
         $module->method('getState')->willReturn(ModuleManager::STATE_NOT_ACTIVE);
 
         $import = new SettingsImport(
-            $this->serviceManager(['Omeka\ModuleManager' => $this->moduleManager(['Log' => $module])]),
+            $this->instance(['Omeka\ModuleManager' => $this->moduleManager(['Log' => $module])]),
             new ModuleSettingsMapper(['Log']),
             SettingsScope::all(),
             '4.2.1',

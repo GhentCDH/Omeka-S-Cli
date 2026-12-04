@@ -14,20 +14,11 @@ class ThemeApi
 {
     private ThemeManager $themeManager;
 
-    private static array $instances = [];
+    private ServiceManager $serviceLocator;
 
-    public static function getInstance(ServiceManager $serviceLocator): static
+    public function __construct(OmekaInstance $instance)
     {
-        $cls = static::class;
-        if (!isset(self::$instances[$cls])) {
-            self::$instances[$cls] = new static($serviceLocator);
-        }
-
-        return self::$instances[$cls];
-    }
-
-    public function __construct(private ServiceManager $serviceLocator)
-    {
+        $this->serviceLocator = $instance->getServiceManager();
         $this->themeManager = $this->serviceLocator->get('Omeka\Site\ThemeManager');
     }
 

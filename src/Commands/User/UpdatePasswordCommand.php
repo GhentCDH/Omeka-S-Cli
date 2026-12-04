@@ -25,7 +25,6 @@ class UpdatePasswordCommand extends AbstractUserCommand
             throw new InvalidArgumentException("Password cannot be empty.");
         }
 
-        $this->getOmekaInstance()->elevatePrivileges();
 
         /** @var User $userEntity */
         $userEntity = $userRepresentation->getEntity();

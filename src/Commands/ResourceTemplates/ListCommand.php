@@ -18,7 +18,7 @@ class ListCommand extends AbstractCommand
         $format = $this->getOutputFormat('table');
 
         // Get Omeka instance and API
-        $omekaInstance = $this->getOmekaInstance(false);
+        $omekaInstance = $this->getBootstrappedOmekaInstance();
         $api = $omekaInstance->getServiceManager()->get('Omeka\ApiManager');
 
         // Prepare query parameters

@@ -28,7 +28,7 @@ class DisableCommand extends AbstractModuleCommand
             throw new InvalidArgumentException("You cannot specify both a module ID and the --all option.");
         }
 
-        $moduleApi = $this->getOmekaInstance()->getModuleApi();
+        $moduleApi = $this->moduleApi();
 
         if ($moduleId) {
             $module = $this->requireModule($moduleId, $ignoreNotFound);

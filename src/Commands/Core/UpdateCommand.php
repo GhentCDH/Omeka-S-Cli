@@ -51,7 +51,7 @@ class UpdateCommand extends AbstractCommand
             $skipVersionCheck = true;
         }
         if (!$skipVersionCheck) {
-            $serviceManager = $this->getOmekaInstance(false)->getServiceManager();
+            $serviceManager = $this->getBootstrappedOmekaInstance()->getServiceManager();
 
             // Get the current version from settings
             $settings = $serviceManager->get('Omeka\Settings');

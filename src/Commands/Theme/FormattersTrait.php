@@ -32,7 +32,7 @@ trait FormattersTrait
             'author' => null,
             'path' => null,
         ];
-        if ( !$this->getOmekaInstance()->getThemeApi()->hasErrors($theme) ) {
+        if ( !$this->themeApi()->hasErrors($theme) ) {
             $status['author'] = $theme->getIni('author');
             $status['path'] = $theme->getPath();
         }
