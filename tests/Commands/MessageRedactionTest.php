@@ -1,7 +1,8 @@
 <?php
 namespace Tests\Commands;
 
-use Ahc\Cli\IO\Interactor;
+use Ahc\Cli\Output\Writer;
+use OSC\Cli\Reporter;
 use OSC\Commands\AbstractCommand;
 use OSC\Helper\ResourceFetcher;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -11,21 +12,22 @@ use PHPUnit\Framework\TestCase;
 /** Messages never show the credentials of a URL, whichever command or helper builds them. */
 #[CoversClass(AbstractCommand::class)]
 #[UsesClass(ResourceFetcher::class)]
+#[UsesClass(Reporter::class)]
 class MessageRedactionTest extends TestCase
 {
     public function testMessagesHideCredentials(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'osc-out-');
         $command = new class ('test:redaction', $file) extends AbstractCommand {
-            private Interactor $interactor;
+            private Writer $writer;
             public function __construct(string $name, string $file)
             {
                 parent::__construct($name);
-                $this->interactor = new Interactor(null, $file);
+                $this->writer = new Writer($file);
             }
-            protected function io(): Interactor
+            protected function messageWriter(): Writer
             {
-                return $this->interactor;
+                return $this->writer;
             }
             public function execute(): void
             {
