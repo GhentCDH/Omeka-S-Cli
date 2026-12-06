@@ -18,7 +18,7 @@ Status: proposal. Everything here, including the naming, is open for discussion 
 
 ## Naming
 "Extension commands": commands an Omeka S module adds to omeka-s-cli. Used for the docs page, the
-opt-out, the namespace `OSC\Extension`, the package `ghentcdh/omeka-s-cli-extension` and internal classes
+opt-out, the namespace `OSC\Extension`, the package `omeka-s-contrib/omeka-s-cli-extension` and internal classes
 (e.g. `ExtensionCommandAdapter`, `ExtensionDiscovery`). Not "module commands" (clashes with our `module:*`
 commands and the Modules docs page), not "custom commands" (vague). The config key stays
 `omeka_s_cli.commands` (unambiguous inside a module's config). Open for discussion.
@@ -51,6 +51,8 @@ commands and the Modules docs page), not "custom commands" (vague). The config k
 Four steps, each useful and mergeable on its own, in this order.
 
 ### Step 1: Reporter, messages to stderr
+Status: done (PR #225). The message methods are renamed later, see "Between steps: messages" below.
+
 Extract the verbosity-aware message helpers (`note`, `info`, `warn`, `ok`, `error`, `section`, …) from
 `AbstractCommand` into a small `Reporter` class that commands and orchestrators such as `BlueprintApplier`
 use (a pure refactor, designed separately), plus one deliberate, user-visible change
@@ -67,6 +69,8 @@ debug`) to **stderr**. Data (`echo()`, `outputFormatted()`, raw writes) stays on
   `docs/examples/*.sh`), and the docs where they describe output.
 
 ### Step 2: OmekaContext, slimmed OmekaInstance
+Status: done (PR #226).
+
 The bootstrap is the line between the two classes.
 
 **`OSC\Omeka\OmekaContext`**: where Omeka S is and what can be done without starting it. Built from the
@@ -99,13 +103,30 @@ for the service manager. Domain base commands get protected `moduleApi()`/`theme
 `ModuleApi::getInstance()`. A reload (`ModuleApi::reload()`, `ThemeApi::reloadThemeManager()`) is local to
 its object; current callers reload and read through the same object, so per-use objects are safe.
 
+### Between steps: messages (lines, names, colours)
+A separate PR (decided 2026-12-06), independent of step 3: the two land in either order. It brings the
+internal `Reporter` in line with the public one, and follows common practice (SymfonyStyle, Laravel,
+PSR-3, no-color.org) instead of inventing:
+- Every message method prints one line; the `$eol` parameters go. A "Download … ... done" step line is
+  one call that wraps the work: `info('Download …', work: fn () => …, done: 'done')`, after Laravel's
+  `task()`. It prints `failed` when the work throws, then passes the exception on.
+- `ok()`/`warn()` become `success()`/`warning()`. `note`, `info`, `debug` and `error` keep their names:
+  each method is a verbosity tier, and the names (logging/Symfony vocabulary) say when a message shows.
+- `error()` messages print under `-q` (as in Symfony since 2.8); the public `Reporter` relies on it.
+- Colour only marks status: success green, warning yellow, error red, debug dim, section title cyan;
+  note and info plain. No `Warning:`/`Error:` labels. No colour when the output is not a terminal or
+  `NO_COLOR` is set; a global `--color <auto|always|never>` overrides both.
+
 ### Step 3: the contracts package, the output enum, the internal adapter
 
 #### 3a. Contracts package (decided: interfaces only)
 A separate Composer package, published on Packagist from its own small repository (Packagist needs a
-`composer.json` at a repository root; a folder in this repo would need a subtree-split action). Working
-names: package `ghentcdh/omeka-s-cli-extension`, namespace `OSC\Extension` (under `OSC\`, so the existing
-`scoper.inc.php` exclusion already covers it). Contents: interfaces and one enum, no logic. Its semver is
+`composer.json` at a repository root; a folder in this repo would need a subtree-split action). Package
+`omeka-s-contrib/omeka-s-cli-extension` in the omeka-s-contrib organisation (decided 2026-12-05: a
+community home for an API that module authors depend on), namespace `OSC\Extension` (under `OSC\`, so
+the existing `scoper.inc.php` exclusion already covers it). First release 0.1.0 (1.0.0 once a real module,
+CodeSnippets, has been ported); omeka-s-cli requires it through a composer `vcs` repository until it is
+on Packagist. Contents: interfaces and one enum, no logic. Its semver is
 the module-command API version. omeka-s-cli `require`s it; module authors `require-dev` it.
 
 ```php
@@ -120,7 +141,7 @@ namespace OSC\Extension;
  * instantiated without constructor arguments.
  *
  * Lifecycle: omeka-s-cli calls configure() to learn the name, arguments and options, parses the command
- * line (adding the global options --base-path, -q, -v, --offline), then calls execute().
+ * line (adding the global options --base-path, -q, -v, --offline, --color), then calls execute().
  */
 interface Command
 {
@@ -160,14 +181,18 @@ interface Definition
     /**
      * An option.
      *
-     * @param string        $raw     '-f --force' a switch (true/false); '--level <n>' requires a value;
-     *                               '--level [n]' takes an optional value. The short form is optional.
+     * @param string        $raw     '-f --force' a switch (false when not given); '--level <n>' requires
+     *                               a value; '--level [n]' takes an optional value. The short form is
+     *                               optional. Must not reuse a flag omeka-s-cli already uses: the global
+     *                               options (-h --help, -V --version, -v --verbose, --verbosity,
+     *                               -b --base-path, -q --quiet, --offline, --color, --debug) and the format
+     *                               flags the command offers (-j, -t, -c).
      * @param callable|null $filter  Converts the given value, e.g. 'intval'.
      * @param mixed         $default Value when the option is not given.
      */
     public function option(string $raw, string $description = '', ?callable $filter = null, mixed $default = null): static;
 
-    /** Example invocations, shown in --help. */
+    /** One example invocation, shown in --help; call it again for more. */
     public function usage(string $text): static;
 
     /** The data formats the command offers; each adds its flag (-j, -t, -c). */
@@ -203,7 +228,8 @@ interface Context
 
 /**
  * Messages for the user. They go to stderr, so they never mix with data on stdout, and follow the
- * verbosity: -q leaves only errors; -v adds debug(). Each call prints one line.
+ * verbosity: -q leaves only errors; -v adds debug(). Each call prints one line. Colour only marks
+ * status, and is off when the output is not a terminal, with NO_COLOR, or with --color never.
  */
 interface Reporter
 {
@@ -213,16 +239,19 @@ interface Reporter
     /** Detail: why or where (selected versions, paths, URLs). */
     public function info(string $message): void;
 
-    /** An outcome, e.g. 'Snippet 3 deleted.'. */
-    public function ok(string $message): void;
+    /** An outcome, e.g. 'Snippet 3 deleted.'. Shown in green. */
+    public function success(string $message): void;
 
-    /** Something the user should know about that did not stop the command. */
-    public function warn(string $message): void;
+    /** Something the user should know about that did not stop the command. Shown in yellow. */
+    public function warning(string $message): void;
 
-    /** An error message; to fail the command, return a non-zero exit code or throw. */
+    /**
+     * An error message, shown in red, also with -q. To fail the command, return a non-zero exit code
+     * or throw.
+     */
     public function error(string $message): void;
 
-    /** Only shown with -v. */
+    /** Only shown with -v. Shown dimmed. */
     public function debug(string $message): void;
 
     /** A heading for a group of messages, with an optional detail and status, e.g. 'Modules', 'CodeSnippets', 'installed'. */
@@ -235,7 +264,10 @@ interface Output
     /** The format the user chose with -j/-t/-c, or $default when none was given. */
     public function format(OutputFormat $default): OutputFormat;
 
-    /** Print data in the chosen format (see format()). Rows for a table or CSV are arrays of columns. */
+    /**
+     * Print data in the chosen format (see format()). Table and CSV take a list of rows (arrays of
+     * columns); other data is printed as JSON.
+     */
     public function formatted(mixed $data, OutputFormat $default = OutputFormat::Json): void;
 
     /** Print text exactly as given, e.g. an exported document. */
@@ -288,7 +320,7 @@ final class ListCommand implements Command
             ->get('CodeSnippets\Manager')   // illustrative service name
             ->all($input->value('activeOnly'));
         if (!$snippets) {
-            $context->reporter()->warn('No snippets found.');   // stderr
+            $context->reporter()->warning('No snippets found.');   // stderr
         }
         // always output the result, so `-j` gives [] rather than nothing
         $context->output()->formatted($snippets, OutputFormat::Table);
@@ -301,15 +333,17 @@ Contract notes:
 - Laminas and Omeka types in signatures are safe: both stay unprefixed in the PHAR. Never PSR or other
   vendor types (they are prefixed in the PHAR). The package `suggest`s, not requires, Laminas/Omeka.
 - No exception classes in the contract: `WarningException` stays internal; a module warns with
-  `reporter()->warn()` and returns 0.
+  `reporter()->warning()` and returns 0.
 - The definition syntax (`<a>`, `[a]`, `[a...]`, `-f --force`, `--level <n>`, `--level [n]`) is documented
   as ours; today adhocore parses it.
 
 #### 3b. omeka-s-cli implements the contracts
 - `composer require` the package; the classes are unprefixed (`OSC\` exclusion); verify in the PHAR.
 - `OSC\Omeka\OmekaInstance implements OSC\Extension\Omeka`.
-- The internal `Reporter` (step 1) backs `OSC\Extension\Reporter`: one line per call (the internal class
-  has `$eol` parameters defaulting to false; the builder picks a thin wrapper or a changed default).
+- The internal `Reporter` (step 1) backs `OSC\Extension\Reporter` through a thin wrapper: after the
+  messages PR its `info()`/`debug()` return the result of their `work:` closure (`mixed`), and PHP does not
+  let an implementation widen the contract's `void`. The contract stays one line per call without
+  `work:`; that can be added in a minor release if module authors ask for it.
 - The output logic of `AbstractCommand::outputFormatted()` moves into an internal `Output` implementation
   (like the Reporter), used by both `AbstractCommand` and extension commands.
 - **Built-ins move to `OutputFormat` too** (decided): `AbstractCommand` gets
@@ -449,7 +483,7 @@ merged config). Discovery compares it with the bundled package version (e.g. via
 `Composer\InstalledVersions`, or a version constant if that proves unreliable in the PHAR; builder's
 choice) and, on a mismatch, warns and skips that module's commands, giving the reason when one of them is
 typed. No `api` key → no check. Names
-confirmed: package `ghentcdh/omeka-s-cli-extension`, namespace `OSC\Extension`.
+confirmed: package `omeka-s-contrib/omeka-s-cli-extension`, namespace `OSC\Extension`.
 
 ## Coverage of erseco's request (#224)
 | His item | This design |
@@ -470,6 +504,7 @@ confirmed: package `ghentcdh/omeka-s-cli-extension`, namespace `OSC\Extension`.
 ## Next steps
 1. Feedback on this design in issue #224 (first round incorporated: per-module config reading, no implied
    quiet, skip reasons, required prefix, example output).
-2. Implementation plans, one per step; the contracts repository is created when step 3 starts.
+2. Implementation plans, one per step (steps 1 and 2 done). The contracts repository
+   `omeka-s-contrib/omeka-s-cli-extension` exists (created 2026-12-06); step 3 fills it.
 3. Once the contracts package exists, erseco ports CodeSnippets onto it as the first real module and
    reports back.
