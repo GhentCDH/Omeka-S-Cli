@@ -64,7 +64,7 @@ class Application extends \Ahc\Cli\Application
         }
 
         foreach ($warnings as $warning) {
-            $command->warn($warning, true);
+            $command->warning($warning);
         }
     }
 

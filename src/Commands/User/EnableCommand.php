@@ -20,7 +20,7 @@ class EnableCommand extends AbstractUserCommand
 
         // Check if user is already active
         if ($userRepresentation->isActive()) {
-            $this->warn("User '{$userRepresentation->email()}' is already enabled.", true);
+            $this->warning("User '{$userRepresentation->email()}' is already enabled.");
             return;
         }
 
@@ -31,6 +31,6 @@ class EnableCommand extends AbstractUserCommand
         $em->persist($userEntity);
         $em->flush();
 
-        $this->ok("User '{$userRepresentation->email()}' enabled.", true);
+        $this->success("User '{$userRepresentation->email()}' enabled.");
     }
 }

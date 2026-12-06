@@ -54,10 +54,10 @@ class BundleCommand extends AbstractBlueprintCommand
                 new AddonResolver($this->getThemeRepositoryManager(), AddonType::Theme),
                 fn() => $this->webApi->getLatestOmekaVersion(),
                 null,
-                fn(string $message) => $this->note($message, true),
+                fn(string $message) => $this->note($message),
             );
             foreach ($bundler->bundle($blueprint, $bundleOutput->path(), (bool) $allowIncompatible) as $warning) {
-                $this->warn($warning, true);
+                $this->warning($warning);
             }
             $this->assertSelfContained($bundleOutput->path() . '/blueprint.json');
             $bundleOutput->commit();
@@ -65,7 +65,7 @@ class BundleCommand extends AbstractBlueprintCommand
             $bundleOutput->discard();
             throw $e;
         }
-        $this->ok("Bundle written to {$target}.", true);
+        $this->success("Bundle written to {$target}.");
     }
 
     /**

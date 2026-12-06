@@ -83,22 +83,21 @@ class DeleteCommand extends AbstractModuleCommand
             if ($installed) {
                 // Uninstall the module
                 $moduleApi->uninstall($module);
-                $this->ok("Module '{$moduleId}' uninstalled.", true);
+                $this->success("Module '{$moduleId}' uninstalled.");
             }
 
             if ($stranded) {
                 $moduleApi->unregister($module);
-                $this->warn(
+                $this->warning(
                     "Module '{$moduleId}' was removed from the database without running its uninstaller; "
-                    . "its tables and settings are left in place.",
-                    true
+                    . "its tables and settings are left in place."
                 );
-                $this->ok("Module '{$moduleId}' removed from the database.", true);
+                $this->success("Module '{$moduleId}' removed from the database.");
             }
 
             if ($hasFiles) {
                 $moduleApi->delete($module);
-                $this->ok("Module '{$moduleId}' deleted.", true);
+                $this->success("Module '{$moduleId}' deleted.");
             }
         }
 
@@ -106,7 +105,7 @@ class DeleteCommand extends AbstractModuleCommand
             $modulesToDelete = $this->collectModulesToDelete();
 
             if (!count($modulesToDelete)) {
-                $this->info("No modules to delete.", true);
+                $this->info("No modules to delete.");
                 return;
             }
 
@@ -115,7 +114,7 @@ class DeleteCommand extends AbstractModuleCommand
             $success = $this->runBulkOperation($modulesToDelete, $delete, 'Deleting', 'deleted');
 
             if (!$success) {
-                $this->error("Some modules could not be deleted due to errors.", true);
+                $this->error("Some modules could not be deleted due to errors.");
             }
         }
     }

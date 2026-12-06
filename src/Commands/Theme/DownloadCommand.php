@@ -62,10 +62,10 @@ class DownloadCommand extends AbstractThemeCommand
         $resolved = (new AddonResolver($this->getThemeRepositoryManager(), AddonType::Theme))
             ->resolve($reference, fn() => $this->getOmekaVersion(), (bool) $force);
         foreach ($resolved->warnings as $warning) {
-            $this->warn($warning, true);
+            $this->warning($warning);
         }
         foreach ($resolved->notes as $note) {
-            $this->info($note, true);
+            $this->info($note);
         }
         $themeDirName = $resolved->dirname;
         $downloader = $resolved->downloader;
@@ -92,7 +92,7 @@ class DownloadCommand extends AbstractThemeCommand
             $tmpDownloadPath = $downloader->download();
             $this->info("done");
         } finally {
-            $this->info("", true);
+            $this->info("");
         }
 
         try {
@@ -126,25 +126,25 @@ class DownloadCommand extends AbstractThemeCommand
                     }
                     $this->debug("done");
                 } finally {
-                    $this->debug("", true);
+                    $this->debug("");
                 }
             }
 
             // Move to themes directory
             $this->debug("Move theme to folder $themeDestinationPath ... ");
             Path::moveFolder($themeSourcePath, $themeDestinationPath);
-            $this->debug("done", true);
+            $this->debug("done");
 
         } finally {
             if (is_dir($tmpDownloadPath)) {
                 $this->debug("Cleaning up {$tmpDownloadPath} ... ");
                 Path::removeFolder($tmpDownloadPath);
-                $this->debug("done", true);
+                $this->debug("done");
             }
         }
 
         $version = $themeIni->version();
-        $this->ok("Theme '{$themeDirName}'" . ($version ? " v{$version}" : '') . " downloaded.", true);
+        $this->success("Theme '{$themeDirName}'" . ($version ? " v{$version}" : '') . " downloaded.");
     }
 
     private function removeTheme(string $path): void

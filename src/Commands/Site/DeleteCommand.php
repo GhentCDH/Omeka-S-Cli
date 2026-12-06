@@ -16,6 +16,6 @@ class DeleteCommand extends AbstractSiteCommand
 
         $this->siteApi()->delete($siteRepresentation);
 
-        $this->ok("Site '{$siteRepresentation->slug()}' deleted.", true);
+        $this->success("Site '{$siteRepresentation->slug()}' deleted.");
     }
 }

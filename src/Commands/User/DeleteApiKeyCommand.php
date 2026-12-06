@@ -41,7 +41,7 @@ class DeleteApiKeyCommand extends AbstractUserCommand
         $em->remove($apiKey);
         $em->flush();
 
-        $this->ok("API key '{$label}' deleted for user '{$userEntity->getEmail()}'.", true);
+        $this->success("API key '{$label}' deleted for user '{$userEntity->getEmail()}'.");
     }
 }
 

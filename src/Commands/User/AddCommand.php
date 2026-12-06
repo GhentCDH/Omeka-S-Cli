@@ -36,7 +36,7 @@ class AddCommand extends AbstractUserCommand
         $userExists = $api->search('users', ['email' => $email])->getTotalResults() > 0;
         if ($userExists) {
             if ($ignoreExisting) {
-                $this->warn("User with email '{$email}' already exists.", true);
+                $this->warning("User with email '{$email}' already exists.");
                 return;
             }
             throw new InvalidArgumentException("User with email '{$email}' already exists.");
@@ -81,6 +81,6 @@ class AddCommand extends AbstractUserCommand
             $this->outputFormatted($userEntry, 'json');
         }
 
-        $this->ok("User '{$email}' created with role '{$role}'.", true);
+        $this->success("User '{$email}' created with role '{$role}'.");
     }
 }

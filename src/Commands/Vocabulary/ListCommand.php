@@ -28,7 +28,7 @@ class ListCommand extends AbstractVocabularyCommand
         $vocabularies = $response->getContent();
 
         if (empty($vocabularies)) {
-            $this->warn('No vocabularies found.', true);
+            $this->warning('No vocabularies found.');
             $this->outputFormatted([], $format);
             return;
         }

@@ -154,7 +154,7 @@ abstract class AbstractCommand extends Command
         }
 
         // verbosity-aware, so --quiet/--json silence the note
-        $this->warn(rtrim($notFound->getMessage(), '.') . '. Nothing to do.', true);
+        $this->warning(rtrim($notFound->getMessage(), '.') . '. Nothing to do.');
 
         // stop the command cleanly; Application::onError() maps this to exit 0 without output
         throw new IgnoredNotFoundException();
@@ -194,8 +194,8 @@ abstract class AbstractCommand extends Command
      */
     public function reportDryRun(string $message): void
     {
-        $this->warn('Dry run, no changes are made.', true);
-        $this->note($message, true);
+        $this->warning('Dry run, no changes are made.');
+        $this->note($message);
     }
 
     public function getOutputFormat($defaultFormat = null) {
@@ -242,36 +242,39 @@ abstract class AbstractCommand extends Command
     }
 
     // messages: see Reporter
-    public function debug(string $message, bool $eol = false): void
+    /** Debug output (with $work: a step line, see Reporter::info()). Returns the result of $work. */
+    public function debug(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        $this->reporter()->debug($message, $eol);
+        return $this->reporter()->debug($message, $work, $done);
     }
 
-    public function warn(string $message, bool $eol = false): void
+    public function warning(string $message): void
     {
-        $this->reporter()->warn($message, $eol);
+        $this->reporter()->warning($message);
     }
 
-    public function info(string $message, bool $eol = false): void
+    /** Detail (with $work: a step line, see Reporter::info()). Returns the result of $work. */
+    public function info(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        $this->reporter()->info($message, $eol);
+        return $this->reporter()->info($message, $work, $done);
     }
 
+    /** @deprecated Write a step with info($message, work: ...) instead. */
     public function endLine(): void
     {
         $this->reporter()->endLine();
     }
 
-    public function note(string $message, bool $eol = false): void
+    public function note(string $message): void
     {
-        $this->reporter()->note($message, $eol);
+        $this->reporter()->note($message);
     }
 
     /** In offline mode, say once why the latest version columns of an add-on status are empty. */
     protected function noteOfflineLatestVersions(): void
     {
         if (Offline::isEnabled()) {
-            $this->note('Offline: latest versions not checked.', true);
+            $this->note('Offline: latest versions not checked.');
         }
     }
 
@@ -285,14 +288,14 @@ abstract class AbstractCommand extends Command
         $this->reporter()->heading($title);
     }
 
-    public function ok(string $message, bool $eol = false): void
+    public function success(string $message): void
     {
-        $this->reporter()->ok($message, $eol);
+        $this->reporter()->success($message);
     }
 
-    public function error(string $message, bool $eol = false): void
+    public function error(string $message): void
     {
-        $this->reporter()->error($message, $eol);
+        $this->reporter()->error($message);
     }
 
     public function echo(string $message, bool $eol = false): void
@@ -507,7 +510,7 @@ abstract class AbstractCommand extends Command
             [PHP_BINARY, $entryPoint, ...$arguments]
         ));
 
-        $this->debug("Running in a new process: {$command}", true);
+        $this->debug("Running in a new process: {$command}");
 
         $exitCode = 0;
         passthru($command, $exitCode);

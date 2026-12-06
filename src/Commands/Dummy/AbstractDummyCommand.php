@@ -32,7 +32,7 @@ abstract class AbstractDummyCommand extends AbstractCommand
         };
 
         if ($total > $batchSize) {
-            $this->info("Start creating $total $resourceLabel ...", true);
+            $this->info("Start creating $total $resourceLabel ...");
         }
         for ($i = 1; $i <= $total; $i++) {
             $ret = $generator->generate();
@@ -42,9 +42,9 @@ abstract class AbstractDummyCommand extends AbstractCommand
                 'finalize'        => false,
             ]);
             if ($i % $batchSize === 0) {
-                $this->info("Created $i $resourceLabel ...", true);
+                $this->info("Created $i $resourceLabel ...");
             }
         }
-        $this->ok("Created {$total} {$resourceLabel}.", true);
+        $this->success("Created {$total} {$resourceLabel}.");
     }
 }

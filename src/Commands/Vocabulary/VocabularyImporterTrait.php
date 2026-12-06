@@ -48,7 +48,7 @@ trait VocabularyImporterTrait
     protected function importerOptionsOf(VocabularyConfig $config): array
     {
         if ($deprecatedKey = $config->deprecatedSourceKey()) {
-            $this->warn("The '{$deprecatedKey}' key is deprecated; use 'source' instead.", true);
+            $this->warning("The '{$deprecatedKey}' key is deprecated; use 'source' instead.");
         }
 
         return $config->toImporterOptions();
@@ -107,7 +107,7 @@ trait VocabularyImporterTrait
         $existingVocabulary = $this->findExistingVocabulary($namespaceUri);
 
         if ($existingVocabulary) {
-            $this->info("Found existing vocabulary with matching namespace URI.", true);
+            $this->info("Found existing vocabulary with matching namespace URI.");
         }
 
         if ($existingVocabulary && !$update) {
@@ -132,13 +132,13 @@ trait VocabularyImporterTrait
                 $this->info("Updating existing vocabulary from {$source} ... ");
                 $diff = $rdfImporter->getDiff($strategy, $namespaceUri, $importerOptions['options']);
                 $rdfImporter->update($existingVocabulary->id(), $diff);
-                $this->info('done', true);
+                $this->info('done');
             } catch (ValidationException $e) {
-                $this->info('', true);
+                $this->info('');
                 throw new \Exception("Could not update vocabulary (" . $e->getMessage() . ").");
             }
 
-            $this->ok("Successfully updated vocabulary '{$label}'.", true);
+            $this->success("Successfully updated vocabulary '{$label}'.");
         } else {
             // Import new vocabulary
             try {
@@ -149,13 +149,13 @@ trait VocabularyImporterTrait
                     $importerOptions['options']
                 );
                 $vocabulary = $response->getContent();
-                $this->info('done', true);
+                $this->info('done');
             } catch (\Exception $e) {
-                $this->info('', true);
+                $this->info('');
                 throw new \Exception("Could not import vocabulary ({$e->getMessage()})");
             }
 
-            $this->ok("Successfully created vocabulary '{$label}'.", true);
+            $this->success("Successfully created vocabulary '{$label}'.");
         }
     }
 

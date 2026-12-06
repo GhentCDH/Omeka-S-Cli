@@ -139,7 +139,7 @@ class UpdateCommand extends AbstractCommand
             try {
                 $savedHtaccess = $swap->saveChangedHtaccess();
                 if ($savedHtaccess !== null) {
-                    $this->warn("The release replaced your customised .htaccess; the previous one is saved as '{$savedHtaccess}'. Merge your changes back if needed.", true);
+                    $this->warning("The release replaced your customised .htaccess; the previous one is saved as '{$savedHtaccess}'. Merge your changes back if needed.");
                 }
             } catch (RuntimeException $e) {
                 $this->reportLeftover($e->getMessage());
@@ -149,7 +149,7 @@ class UpdateCommand extends AbstractCommand
                 $backupDir = Path::createPath([getenv('HOME') . '/.omeka-s-cli/backups/core', $oldVersion, date('d-m-Y-H-i-s')]);
                 try {
                     $swap->keepBackup($backupDir);
-                    $this->info("Previous core kept in '{$backupDir}'.", true);
+                    $this->info("Previous core kept in '{$backupDir}'.");
                 } catch (RuntimeException $e) {
                     $this->reportLeftover($e->getMessage());
                 }
@@ -165,14 +165,14 @@ class UpdateCommand extends AbstractCommand
             try {
                 $this->info("Cleaning up {$tmpDownloadPath} ... ");
                 Path::removeFolder($tmpDownloadPath);
-                $this->info("done", true);
+                $this->info("done");
             } catch (Throwable $e) {
                 $this->endLine();
-                $this->warn("Could not remove the download '{$tmpDownloadPath}': {$e->getMessage()}", true);
+                $this->warning("Could not remove the download '{$tmpDownloadPath}': {$e->getMessage()}");
             }
         }
 
-        $this->ok("Omeka S core updated to version {$versionNumber}.", true);
+        $this->success("Omeka S core updated to version {$versionNumber}.");
     }
 
     /**
@@ -183,7 +183,7 @@ class UpdateCommand extends AbstractCommand
     private function reportLeftover(string $message): void
     {
         if ($this->isVerbose(self::VERBOSITY_OUTCOMES)) {
-            $this->warn($message, true);
+            $this->warning($message);
         } else {
             $this->io()->error($message, true);
         }

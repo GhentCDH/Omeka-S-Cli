@@ -30,7 +30,7 @@ class ListCommand extends AbstractCommand
         $resourceTemplates = $response->getContent();
 
         if (empty($resourceTemplates)) {
-            $this->warn('No resource templates found.', true);
+            $this->warning('No resource templates found.');
             $this->outputFormatted([], $format);
             return;
         }

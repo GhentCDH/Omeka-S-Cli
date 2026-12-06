@@ -49,7 +49,7 @@ class ImportCommand extends AbstractVocabularyCommand
                 $data = ResourceFetcher::fetchJson($document->source);
                 $this->info("done");
             } finally {
-                $this->info("", true);
+                $this->info("");
             }
             if (!is_array($data)) {
                 throw new InvalidArgumentException("Invalid configuration file: {$document->source->display()}");

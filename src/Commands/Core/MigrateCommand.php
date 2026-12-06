@@ -26,7 +26,7 @@ class MigrateCommand extends AbstractCommand
         }
 
         if (!$status->needsMigration()) {
-            $this->info('Database is up to date. No migrations required.', true);
+            $this->info('Database is up to date. No migrations required.');
             return;
         }
 
@@ -39,6 +39,6 @@ class MigrateCommand extends AbstractCommand
             $this->endLine();
         }
 
-        $this->ok("Database migrated.", true);
+        $this->success("Database migrated.");
     }
 }

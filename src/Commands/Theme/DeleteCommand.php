@@ -27,6 +27,6 @@ class DeleteCommand extends AbstractThemeCommand
         }
 
         $this->themeApi()->delete($theme);
-        $this->ok("Theme '{$themeId}' deleted.", true);
+        $this->success("Theme '{$themeId}' deleted.");
     }
 }

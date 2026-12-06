@@ -23,6 +23,6 @@ class DeleteCommand extends AbstractCustomVocabularyCommand
         // Delete resource template
         $api->delete('custom_vocabs', [ 'id' => $existingCustomVocabulary->id() ]);
 
-        $this->ok("Custom vocabulary '{$existingCustomVocabulary->label()}' deleted.", true);
+        $this->success("Custom vocabulary '{$existingCustomVocabulary->label()}' deleted.");
     }
 }

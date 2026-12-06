@@ -54,7 +54,7 @@ class ExportCommand extends AbstractResourceTemplateCommand
         } else {
             // Write to file
             Path::writeFile($filename, $exportContent.PHP_EOL, "Failed to write resource template to file '{$filename}'");
-            $this->ok("Resource template '{$existingResourceTemplate->label()}' exported to '{$filename}'.", true);
+            $this->success("Resource template '{$existingResourceTemplate->label()}' exported to '{$filename}'.");
         }
     }
 }

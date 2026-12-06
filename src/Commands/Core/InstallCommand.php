@@ -80,11 +80,11 @@ class InstallCommand extends AbstractCommand
         }
 
         // Log install details
-        $this->ok("Omeka S v" . \Omeka\Module::VERSION . " installed.", true);
-        $this->info("Administrator email: {$adminEmail}", true);
-        $this->info("Administrator password: {$adminPassword}", true);
-        $this->info("Installation title: {$title}", true);
-        $this->info("Time zone: {$timeZone}", true);
-        $this->info("Locale: {$locale}", true);
+        $this->success("Omeka S v" . \Omeka\Module::VERSION . " installed.");
+        $this->info("Administrator email: {$adminEmail}");
+        $this->info("Administrator password: {$adminPassword}");
+        $this->info("Installation title: {$title}");
+        $this->info("Time zone: {$timeZone}");
+        $this->info("Locale: {$locale}");
     }
 }

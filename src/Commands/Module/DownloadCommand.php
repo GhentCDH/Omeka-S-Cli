@@ -60,10 +60,10 @@ class DownloadCommand extends AbstractModuleCommand
         $resolved = (new AddonResolver($this->getModuleRepositoryManager(), AddonType::Module))
             ->resolve($reference, fn() => $this->getOmekaVersion(), (bool) $force);
         foreach ($resolved->warnings as $warning) {
-            $this->warn($warning, true);
+            $this->warning($warning);
         }
         foreach ($resolved->notes as $note) {
-            $this->info($note, true);
+            $this->info($note);
         }
         $moduleDirName = $resolved->dirname;
         $downloader = $resolved->downloader;
@@ -84,7 +84,7 @@ class DownloadCommand extends AbstractModuleCommand
             $tmpDownloadPath = $downloader->download();
             $this->info("done");
         } finally {
-            $this->info("", true);
+            $this->info("");
         }
 
         try {
@@ -131,7 +131,7 @@ class DownloadCommand extends AbstractModuleCommand
                     }
                     $this->debug("done");
                 } finally {
-                    $this->debug("", true);
+                    $this->debug("");
                 }
             }
 
@@ -141,18 +141,18 @@ class DownloadCommand extends AbstractModuleCommand
                 Path::moveFolder($moduleSourcePath, $moduleDestinationPath);
                 $this->debug("done");
             } finally {
-                $this->debug("", true);
+                $this->debug("");
             }
         } finally {
             if (is_dir($tmpDownloadPath)) {
                 $this->debug("Cleaning up {$tmpDownloadPath} ... ");
                 Path::removeFolder($tmpDownloadPath);
-                $this->debug("done", true);
+                $this->debug("done");
             }
         }
 
         $version = $moduleIni->version();
-        $this->ok("Module '{$moduleDirName}'" . ($version ? " v{$version}" : '') . " downloaded.", true);
+        $this->success("Module '{$moduleDirName}'" . ($version ? " v{$version}" : '') . " downloaded.");
 
         if ($install) {
             $this->subCommand('module:install')->execute($moduleDirName);

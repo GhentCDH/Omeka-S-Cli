@@ -20,7 +20,7 @@ class DisableCommand extends AbstractUserCommand
 
         // Check if user is already inactive
         if (!$userRepresentation->isActive()) {
-            $this->warn("User '{$userRepresentation->email()}' is already disabled.", true);
+            $this->warning("User '{$userRepresentation->email()}' is already disabled.");
             return;
         }
 
@@ -31,6 +31,6 @@ class DisableCommand extends AbstractUserCommand
         $em->persist($userEntity);
         $em->flush();
 
-        $this->ok("User '{$userRepresentation->email()}' disabled.", true);
+        $this->success("User '{$userRepresentation->email()}' disabled.");
     }
 }

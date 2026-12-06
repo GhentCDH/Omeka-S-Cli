@@ -35,11 +35,11 @@ class MessageRedactionTest extends TestCase
         };
         try {
             $url = 'https://user:secret@example.org/a.zip';
-            $command->note("note {$url}", true);
-            $command->info("info {$url}", true);
-            $command->ok("ok {$url}", true);
-            $command->warn("warn {$url}", true);
-            $command->error("error {$url}", true);
+            $command->note("note {$url}");
+            $command->info("info {$url}");
+            $command->success("ok {$url}");
+            $command->warning("warn {$url}");
+            $command->error("error {$url}");
             $output = file_get_contents($file);
             $this->assertStringNotContainsString('secret', $output);
             $this->assertSame(5, substr_count($output, 'https://***@example.org/a.zip'));

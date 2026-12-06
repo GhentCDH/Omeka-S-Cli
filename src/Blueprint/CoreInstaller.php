@@ -63,7 +63,7 @@ class CoreInstaller
         //    keep it only when it already holds real credentials (a reset reuses them).
         $iniPath = $targetPath . '/config/database.ini';
         if (!self::hasCredentials($iniPath)) {
-            $this->reporter->note('Writing database.ini ...', true);
+            $this->reporter->note('Writing database.ini ...');
             $database->writeIniFile($iniPath);
         }
 
@@ -76,13 +76,13 @@ class CoreInstaller
                     . '(this deletes all data), or --skip core to deploy onto it.'
                 );
             }
-            $this->reporter->note('Resetting the database (dropping all tables) ...', true);
+            $this->reporter->note('Resetting the database (dropping all tables) ...');
             $this->dropAllTables($database);
         }
 
         // 4. install the core (in-process, empty database)
         $install = $blueprint->install();
-        $this->reporter->note('Installing Omeka S core ...', true);
+        $this->reporter->note('Installing Omeka S core ...');
         $this->runSubcommand('core:install', function ($c) use ($install, $admin, $targetPath) {
             $c->primeValue('basePath', $targetPath);
             $c->execute(
@@ -103,10 +103,10 @@ class CoreInstaller
     public function download(Blueprint $blueprint, string $targetPath): void
     {
         if ($this->command->isOmekaDir($targetPath)) {
-            $this->reporter->note("Core already present at {$targetPath}", true);
+            $this->reporter->note("Core already present at {$targetPath}");
             return;
         }
-        $this->reporter->note('Downloading Omeka S core ...', true);
+        $this->reporter->note('Downloading Omeka S core ...');
         $version = $blueprint->preferredOmekaVersion();
         $source = $blueprint->installSource();
         if ($version === null && $source === null) {
@@ -123,8 +123,8 @@ class CoreInstaller
         $this->reporter->section('Core');
         $version = $blueprint->preferredOmekaVersion() ?? 'latest';
         $from = $blueprint->installSource() !== null ? ' from ' . basename($blueprint->installSource()) : '';
-        $this->reporter->note("Would ensure the Omeka S core ({$version}) is downloaded{$from} and installed", true);
-        $this->reporter->note('Would write database.ini if missing, and reset the database if it is already installed (with --force)', true);
+        $this->reporter->note("Would ensure the Omeka S core ({$version}) is downloaded{$from} and installed");
+        $this->reporter->note('Would write database.ini if missing, and reset the database if it is already installed (with --force)');
     }
 
     /**

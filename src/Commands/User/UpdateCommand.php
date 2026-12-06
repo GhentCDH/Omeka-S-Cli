@@ -67,6 +67,6 @@ class UpdateCommand extends AbstractUserCommand
             ], 'json');
         }
 
-        $this->ok("User '{$updated->email()}' updated.", true);
+        $this->success("User '{$updated->email()}' updated.");
     }
 }

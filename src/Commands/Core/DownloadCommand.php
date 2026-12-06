@@ -82,7 +82,7 @@ class DownloadCommand extends AbstractModuleCommand
                     }
                     $this->debug('done');
                 } finally {
-                    $this->debug("", true);
+                    $this->debug("");
                 }
             }
 
@@ -121,14 +121,14 @@ class DownloadCommand extends AbstractModuleCommand
             Path::copyFolder($srcPath, $destinationPath);
             $this->info("done");
         } finally {
-            $this->info("", true);
+            $this->info("");
         }
 
         // Clean up temporary files
         $this->debug("Cleaning up {$tmpDownloadPath} ... ");
         Path::removeFolder($tmpDownloadPath);
-        $this->debug("done", true);
+        $this->debug("done");
 
-        $this->ok("Omeka S core {$label} downloaded to {$destinationPath}.", true);
+        $this->success("Omeka S core {$label} downloaded to {$destinationPath}.");
     }
 }

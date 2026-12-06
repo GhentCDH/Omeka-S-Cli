@@ -32,7 +32,7 @@ class DeleteCommand extends AbstractResourceTemplateCommand
         // Delete resource template
         $api->delete('resource_templates', [ 'id' => $existingResourceTemplate->id() ]);
 
-        $this->ok("Resource template '{$existingResourceTemplate->label()}' deleted.", true);
+        $this->success("Resource template '{$existingResourceTemplate->label()}' deleted.");
     }
 }
 

@@ -28,7 +28,7 @@ class SelfUpdateCommand extends AbstractCommand
             // PHP refuses to open a second archive with that alias while this one runs
             if (self::isSameFile($tmpFile, $pharPath)) {
                 @unlink($tmpFile);
-                $this->ok('Already up to date (v' . OMEKA_S_CLI_VERSION . ').', true);
+                $this->success('Already up to date (v' . OMEKA_S_CLI_VERSION . ').');
                 return;
             }
 
@@ -36,7 +36,7 @@ class SelfUpdateCommand extends AbstractCommand
 
             if ($newVersion === OMEKA_S_CLI_VERSION) {
                 @unlink($tmpFile);
-                $this->ok("Already up to date (v{$newVersion}).", true);
+                $this->success("Already up to date (v{$newVersion}).");
                 return;
             }
 
@@ -47,7 +47,7 @@ class SelfUpdateCommand extends AbstractCommand
             throw $e;
         }
 
-        $this->ok("omeka-s-cli updated to v{$newVersion}.", true);
+        $this->success("omeka-s-cli updated to v{$newVersion}.");
     }
 
     private function getPharPath(): string
@@ -84,7 +84,7 @@ class SelfUpdateCommand extends AbstractCommand
             throw $e;
         }
 
-        $this->info('done', true);
+        $this->info('done');
 
         return $tmpFile;
     }
@@ -138,6 +138,6 @@ class SelfUpdateCommand extends AbstractCommand
         // move() falls back to overwriting the PHAR when its directory is not writable (only the file is)
         Path::move($tmpFile, $pharPath, "Could not replace '{$pharPath}' with the downloaded update");
 
-        $this->info('done', true);
+        $this->info('done');
     }
 }

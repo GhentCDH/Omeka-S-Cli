@@ -23,7 +23,7 @@ class DeleteCommand extends AbstractUserCommand
         // Delete user
         $api->delete('users', [ 'id' => $userId ]);
 
-        $this->ok("User '{$userRepresentation->email()}' deleted.", true);
+        $this->success("User '{$userRepresentation->email()}' deleted.");
     }
 }
 

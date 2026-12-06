@@ -70,7 +70,7 @@ class UpdateCommand extends AbstractModuleCommand
             $modulesToUpdate = $this->collectModulesToUpdate();
 
             if (!count($modulesToUpdate)) {
-                $this->info("No modules to update.", true);
+                $this->info("No modules to update.");
                 return;
             }
 
@@ -84,7 +84,7 @@ class UpdateCommand extends AbstractModuleCommand
             if ($this->isDryRun()) {
                 // runBulkOperation reported the modules; the upgrade would follow in a new process
                 if ($upgrade) {
-                    $this->info('They would then be upgraded.', true);
+                    $this->info('They would then be upgraded.');
                 }
                 return;
             }
@@ -98,10 +98,10 @@ class UpdateCommand extends AbstractModuleCommand
                         $hasErrors = true;
                     }
                 } catch (WarningException $e) {
-                    $this->warn($e->getMessage(), true);
+                    $this->warning($e->getMessage());
                 } catch (Throwable $e) {
                     $hasErrors = true;
-                    $this->error($e->getMessage(), true);
+                    $this->error($e->getMessage());
                 }
             }
 
@@ -109,7 +109,7 @@ class UpdateCommand extends AbstractModuleCommand
                 throw new \Exception("Some modules could not be updated. Please check the error messages above.");
             }
 
-            $this->info("All modules updated.", true);
+            $this->info("All modules updated.");
         }
     }
 

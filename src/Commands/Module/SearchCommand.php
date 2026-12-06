@@ -35,7 +35,7 @@ class SearchCommand extends AbstractModuleCommand
         $manager = ModuleRepositoryManager::getInstance();
 
         if ($this->values()['refresh'] ?? false) {
-            $this->info("Refreshing module repositories...", true);
+            $this->info("Refreshing module repositories...");
             $manager->refreshRepositories();
         }
 
@@ -53,7 +53,7 @@ class SearchCommand extends AbstractModuleCommand
         // outside an instance there is nothing to constrain against, so list everything
         if (!$includeIncompatible && $this->hasOmekaInstance()) {
             $omekaVersion = $this->getOmekaVersion();
-            $this->debug("Filtering modules compatible with Omeka S {$omekaVersion}", true);
+            $this->debug("Filtering modules compatible with Omeka S {$omekaVersion}");
             $moduleResults = array_filter($moduleResults, function($moduleResult) use ($omekaVersion) {
                 return (bool) AddonVersion::latestCompatible(
                     $moduleResult->getItem()->getVersions(),
@@ -65,7 +65,7 @@ class SearchCommand extends AbstractModuleCommand
         $moduleList = $this->formatModuleResults($moduleResults, $extended);
         if (!$moduleList) {
             $message = ($unregistered ? "No unregistered modules found" : "No modules found") . ($query ? " for query '{$query}'" : "");
-            $this->warn($message, true);
+            $this->warning($message);
         }
         $this->outputFormatted($moduleList, $format);
     }

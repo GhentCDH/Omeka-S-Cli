@@ -46,7 +46,7 @@ class ExportCommand extends AbstractBlueprintCommand
         }
 
         Path::writeFile($output, $jsonc . "\n", "Could not write the blueprint to '{$output}'");
-        $this->ok("Blueprint exported to '{$output}'.", true);
+        $this->success("Blueprint exported to '{$output}'.");
     }
 
     /**

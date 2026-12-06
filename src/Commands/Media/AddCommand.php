@@ -99,6 +99,6 @@ class AddCommand extends AbstractCommand
             $this->outputFormatted(['id' => $created->id(), 'item' => (int) $item, 'ingester' => $media->ingester()], 'json');
             return;
         }
-        $this->ok("Media {$created->id()} added to item {$item}.", true);
+        $this->success("Media {$created->id()} added to item {$item}.");
     }
 }

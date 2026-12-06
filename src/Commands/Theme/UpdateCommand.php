@@ -59,7 +59,7 @@ class UpdateCommand extends AbstractThemeCommand
         Offline::assertOnline('check for theme updates');
         $themesToUpdate = $this->collectThemesToUpdate();
         if (!count($themesToUpdate)) {
-            $this->info("No themes to update.", true);
+            $this->info("No themes to update.");
             return;
         }
 
@@ -76,7 +76,7 @@ class UpdateCommand extends AbstractThemeCommand
         if ($hasErrors) {
             throw new Exception("Some themes could not be updated. Please check the error messages above.");
         }
-        $this->info("All themes updated.", true);
+        $this->info("All themes updated.");
     }
 
     /** Download $uri over the theme in themes/$folder. */

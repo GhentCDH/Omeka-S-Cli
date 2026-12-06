@@ -93,8 +93,8 @@ class ImportCommand extends AbstractResourceTemplateCommand
             foreach ($missing as $type => $items) {
                 $messages[] = sprintf("- %s: %s", ucfirst(str_replace('_', ' ', $type)), implode(', ', $items));
             }
-            $this->warn("The resource template has missing dependencies:", true);
-            $this->warn(implode("\n", $messages), true);
+            $this->warning("The resource template has missing dependencies:");
+            $this->warning(implode("\n", $messages));
 
             throw new Exception("Could not import the resource template due to missing dependencies.");
         }
@@ -108,13 +108,13 @@ class ImportCommand extends AbstractResourceTemplateCommand
             if (!$response) {
                 throw new Exception("An error occurred while updating the resource template '{$currentLabel}'.");
             }
-            $this->ok("Resource template '{$currentLabel}' updated.", true);
+            $this->success("Resource template '{$currentLabel}' updated.");
         } else {
             $response = $api->create('resource_templates', $resourceTemplateData)->getContent();
             if (!$response) {
                 throw new Exception("An error occurred while creating the resource template '{$label}'.");
             }
-            $this->ok("Resource template '{$label}' created.", true);
+            $this->success("Resource template '{$label}' created.");
         }
     }
 

@@ -71,7 +71,7 @@ class OmekaContextTest extends TestCase
     {
         $root = $this->fakeOmekaDir();
         $reporter = $this->createMock(Reporter::class);
-        $reporter->expects($this->once())->method('debug')->with("Omeka S found at {$root}", true);
+        $reporter->expects($this->once())->method('debug')->with("Omeka S found at {$root}");
         $context = new OmekaContext(null, $root, $reporter);
         $context->path();
         $context->path();

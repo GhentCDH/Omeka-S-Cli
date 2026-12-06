@@ -111,8 +111,8 @@ class ImportCommand extends AbstractCommand
                 $report = $import->import(basename($location->value()), $file);
                 foreach ($report->entries() as $entry) {
                     match ($entry->severity) {
-                        Severity::Debug => $this->debug($entry->message, true),
-                        Severity::Warning => $this->warn($entry->message, true),
+                        Severity::Debug => $this->debug($entry->message),
+                        Severity::Warning => $this->warning($entry->message),
                     };
                 }
                 if ($report->isApplied()) {
@@ -131,7 +131,7 @@ class ImportCommand extends AbstractCommand
         }
 
         $verb = $dryRun ? 'Would import' : 'Imported';
-        $this->ok("{$verb} {$imported} of " . count($sources) . ' settings file(s).', true);
+        $this->success("{$verb} {$imported} of " . count($sources) . ' settings file(s).');
     }
 
     /**

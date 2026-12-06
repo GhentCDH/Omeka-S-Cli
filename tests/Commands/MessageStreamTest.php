@@ -57,11 +57,11 @@ class MessageStreamTest extends TestCase
     public function testMessagesGoToTheMessageWriterAndDataToStdout(): void
     {
         $command = $this->command();
-        $command->note('n', true);
-        $command->info('i', true);
-        $command->warn('w', true);
-        $command->ok('o', true);
-        $command->error('e', true);
+        $command->note('n');
+        $command->info('i');
+        $command->warning('w');
+        $command->success('o');
+        $command->error('e');
         $command->section('S');
         $command->heading('H');
         $command->echo('data', true);
@@ -77,11 +77,11 @@ class MessageStreamTest extends TestCase
     public function testDebugNeedsVerbose(): void
     {
         $command = $this->command();
-        $command->debug('d', true);
+        $command->debug('d');
         $this->assertSame('', file_get_contents($this->messageFile));
 
         $command->parse(['omeka-s-cli', '-v']);
-        $command->debug('d', true);
+        $command->debug('d');
         $this->assertStringContainsString('d', (string) file_get_contents($this->messageFile));
     }
 }

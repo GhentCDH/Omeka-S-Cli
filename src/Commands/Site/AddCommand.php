@@ -54,7 +54,7 @@ class AddCommand extends AbstractSiteCommand
         if ($existing) {
             $what = $config->slug() !== null ? "with slug '{$config->slug()}'" : "titled '{$config->title()}'";
             if ($ignoreExisting) {
-                $this->warn("A site {$what} already exists.", true);
+                $this->warning("A site {$what} already exists.");
                 return;
             }
             $hint = $config->slug() === null ? ' Pass --slug to create another one.' : '';
@@ -75,6 +75,6 @@ class AddCommand extends AbstractSiteCommand
             $this->outputFormatted($this->siteRow($site, $siteApi->getDefaultSiteId()), 'json');
         }
 
-        $this->ok("Site '{$site->slug()}' created.", true);
+        $this->success("Site '{$site->slug()}' created.");
     }
 }

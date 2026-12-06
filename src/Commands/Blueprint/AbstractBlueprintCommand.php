@@ -43,7 +43,7 @@ abstract class AbstractBlueprintCommand extends AbstractCommand
         bool $quiet = false
     ): Blueprint {
         if (!$quiet) {
-            $this->note("Loading blueprint from '{$source}' ...", true);
+            $this->note("Loading blueprint from '{$source}' ...");
         }
         // each document is validated as written while it loads: once resolved, its relative sources are
         // absolute paths, which the schema rejects
@@ -53,14 +53,14 @@ abstract class AbstractBlueprintCommand extends AbstractCommand
         $loaderWarnings = $loader->takeWarnings();
         if (!$quiet) {
             foreach ($loaderWarnings as $warning) {
-                $this->warn("  {$warning}", true);
+                $this->warning("  {$warning}");
             }
         }
         // the checks the schema cannot express (themes, permissions, item sets) need no resolved source
         $errors = array_merge($loader->takeErrors(), $validator->validateResolved($blueprint->toArray()));
         if (!$quiet) {
             foreach ($validator->takeWarnings() as $warning) {
-                $this->warn("  {$warning}", true);
+                $this->warning("  {$warning}");
             }
         }
         $this->refuseInvalid($action, $errors);
@@ -71,9 +71,9 @@ abstract class AbstractBlueprintCommand extends AbstractCommand
                 SelfContainedCheck::violations($blueprint, $coreWillInstall)
             );
             if ($violations) {
-                $this->error('Blueprint is not self-contained:', true);
+                $this->error('Blueprint is not self-contained:');
                 foreach ($violations as $violation) {
-                    $this->error("  - {$violation}", true);
+                    $this->error("  - {$violation}");
                 }
                 throw new Exception("Refusing to {$action}: " . count($violations) . ' source(s) are outside the blueprint.');
             }
@@ -89,9 +89,9 @@ abstract class AbstractBlueprintCommand extends AbstractCommand
     private function refuseInvalid(string $action, array $errors): void
     {
         if ($errors) {
-            $this->error('Blueprint is invalid:', true);
+            $this->error('Blueprint is invalid:');
             foreach ($errors as $error) {
-                $this->error("  - {$error}", true);
+                $this->error("  - {$error}");
             }
             throw new Exception("Refusing to {$action} an invalid blueprint. Run 'blueprint:validate' for details.");
         }

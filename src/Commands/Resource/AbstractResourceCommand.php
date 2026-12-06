@@ -93,13 +93,13 @@ abstract class AbstractResourceCommand extends AbstractCommand
         $response = $instance->getApi()->search($this->type->value, $query);
         $resources = $response->getContent();
         if (!$resources) {
-            $this->warn("No {$this->plural()} found.", true);
+            $this->warning("No {$this->plural()} found.");
             $this->outputFormatted([], $format);
             return;
         }
         $total = $response->getTotalResults();
         if ($total > count($resources)) {
-            $this->info(sprintf('Showing %d of %d %s; use --limit and --page for more.', count($resources), $total, $this->plural()), true);
+            $this->info(sprintf('Showing %d of %d %s; use --limit and --page for more.', count($resources), $total, $this->plural()));
         }
         $this->outputFormatted(array_map(fn($r) => $this->row($r), $resources), $format);
     }

@@ -12,7 +12,7 @@ use OSC\Helper\UrlCredentials;
  * Verbosity tiers: what each message needs to be shown.
  *
  * - quiet:    nothing but errors
- * - outcomes: errors, warnings, outcomes (ok) and structural notes/sections
+ * - outcomes: also warnings, outcomes (success) and structural notes/sections
  * - detail:   also the info detail (why/where: selected versions, download urls, ...)
  * - debug:    also debug output
  *
@@ -59,36 +59,47 @@ class Reporter
         return $this->level() >= $level;
     }
 
-    public function debug(string $message, bool $eol = false): void
+    /**
+     * Debug output, only shown with -v. With $work: a step line, see info().
+     *
+     * @param string          $message The message (a step without trailing ellipsis)
+     * @param \Closure|null   $work    The work of a step
+     * @param string|\Closure $done    The text that ends a step line, or Closure(mixed $result): string
+     * @return mixed The result of $work, or null
+     */
+    public function debug(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        if ($this->isVerbose(self::DEBUG)) {
-            $this->writer->info(UrlCredentials::redact($message), $eol);
-        }
+        return $this->message(self::DEBUG, 'info', $message, $work, $done);
     }
 
-    public function warn(string $message, bool $eol = false): void
+    public function warning(string $message): void
     {
-        if ($this->isVerbose(self::OUTCOMES)) {
-            $this->writer->warn(UrlCredentials::redact($message), $eol);
-        }
+        $this->message(self::OUTCOMES, 'warn', $message);
     }
 
     /**
      * Detail: why/where something happens (selected versions, download urls, ...).
      *
-     * @param string $message The message
-     * @param bool   $eol     Whether to end the line
+     * With $work it is a step line: "<message> ... " is printed, $work runs, and the line ends with the
+     * done text ('done' unless chosen; a closure gets the result of $work). When $work throws, the
+     * line ends with 'failed' and the exception passes on. When the tier hides the message, $work
+     * still runs.
+     *
+     * @param string          $message The message (a step without trailing ellipsis)
+     * @param \Closure|null   $work    The work of a step
+     * @param string|\Closure $done    The text that ends a step line, or Closure(mixed $result): string
+     * @return mixed The result of $work, or null
      */
-    public function info(string $message, bool $eol = false): void
+    public function info(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        if ($this->isVerbose(self::DETAIL)) {
-            $this->writer->info(UrlCredentials::redact($message), $eol);
-        }
+        return $this->message(self::DETAIL, 'info', $message, $work, $done);
     }
 
     /**
      * End a progress line started with info($message) (no eol): only when info() printed it, so
      * --quiet output gets no empty lines.
+     *
+     * @deprecated Write a step with info($message, work: ...) instead; removed with the last caller.
      */
     public function endLine(): void
     {
@@ -97,17 +108,10 @@ class Reporter
         }
     }
 
-    /**
-     * A neutral, structural narrative line (e.g. a deploy step), shown at the outcome tier.
-     *
-     * @param string $message The message
-     * @param bool   $eol     Whether to end the line
-     */
-    public function note(string $message, bool $eol = false): void
+    /** A neutral, structural narrative line (e.g. a deploy step), shown at the outcome tier. */
+    public function note(string $message): void
     {
-        if ($this->isVerbose(self::OUTCOMES)) {
-            $this->writer->write(UrlCredentials::redact($message), $eol);
-        }
+        $this->message(self::OUTCOMES, 'write', $message);
     }
 
     /**
@@ -150,17 +154,51 @@ class Reporter
         $this->writer->comment(str_repeat('─', mb_strlen($title)), true);
     }
 
-    public function ok(string $message, bool $eol = false): void
+    /** An outcome, shown at the outcome tier. */
+    public function success(string $message): void
     {
-        if ($this->isVerbose(self::OUTCOMES)) {
-            $this->writer->ok(UrlCredentials::redact($message), $eol);
-        }
+        $this->message(self::OUTCOMES, 'ok', $message);
     }
 
-    public function error(string $message, bool $eol = false): void
+    /** An error message: shown at every tier, also with --quiet. */
+    public function error(string $message): void
     {
-        if ($this->isVerbose(self::OUTCOMES)) {
-            $this->writer->error(UrlCredentials::redact($message), $eol);
+        $this->message(self::QUIET, 'error', $message);
+    }
+
+    /**
+     * Print a message line at $tier in the writer's $style, or run a step (see info()).
+     *
+     * @param int                  $tier  The tier the message needs
+     * @param string               $style The Writer method that writes it
+     * @param \Closure|null        $work  The work of a step
+     * @param string|\Closure      $done  The text that ends a step line
+     */
+    private function message(int $tier, string $style, string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
+    {
+        $isShown = $this->isVerbose($tier);
+        if ($work === null) {
+            if ($isShown) {
+                $this->writer->{$style}(UrlCredentials::redact($message), true);
+            }
+            return null;
         }
+
+        if ($isShown) {
+            $this->writer->{$style}(UrlCredentials::redact($message) . ' ... ');
+        }
+        try {
+            $result = $work();
+        } catch (\Throwable $e) {
+            if ($isShown) {
+                $this->writer->{$style}('failed', true);
+            }
+            throw $e;
+        }
+        if ($isShown) {
+            $doneText = $done instanceof \Closure ? $done($result) : $done;
+            $this->writer->{$style}(UrlCredentials::redact($doneText), true);
+        }
+        return $result;
     }
 }

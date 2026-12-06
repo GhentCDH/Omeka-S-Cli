@@ -33,7 +33,7 @@ class UpgradeCommand extends AbstractModuleCommand
         if ($moduleId) {
             $module = $this->requireModule($moduleId);
             if ($module->getState() !== ModuleManager::STATE_NEEDS_UPGRADE) {
-                $this->warn("Module '{$moduleId}' does not need upgrade.", true);
+                $this->warning("Module '{$moduleId}' does not need upgrade.");
                 return;
             }
             if ($this->isDryRun()) {
@@ -42,7 +42,7 @@ class UpgradeCommand extends AbstractModuleCommand
             }
 
             $moduleApi->upgrade($module);
-            $this->ok("Module '{$moduleId}' upgraded.", true);
+            $this->success("Module '{$moduleId}' upgraded.");
         }
 
         // Upgrade all modules that need upgrade
@@ -50,7 +50,7 @@ class UpgradeCommand extends AbstractModuleCommand
             $modulesToUpgrade = $this->collectModulesToUpgrade();
 
             if (!count($modulesToUpgrade)) {
-                $this->info("No modules to upgrade.", true);
+                $this->info("No modules to upgrade.");
                 return;
             }
 
@@ -63,7 +63,7 @@ class UpgradeCommand extends AbstractModuleCommand
             $success = $this->runBulkOperation($modulesToUpgrade, $upgrade, 'Upgrading', 'upgraded');
 
             if (!$success) {
-                $this->error("Some modules could not be upgraded due to errors.", true);
+                $this->error("Some modules could not be upgraded due to errors.");
             }
         }
     }
