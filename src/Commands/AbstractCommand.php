@@ -8,6 +8,8 @@ use OSC\Omeka\ThemeApi;
 use Ahc\Cli\Application as App;
 use Ahc\Cli\Input\Command;
 use Ahc\Cli\Output\Writer;
+use OSC\Cli\ColorMode;
+use OSC\Cli\Colors;
 use OSC\Cli\Reporter;
 use Exception;
 use OSC\Exceptions\IgnoredNotFoundException;
@@ -95,6 +97,14 @@ abstract class AbstractCommand extends Command
             'Do not contact the module/theme repositories or the Omeka version API (also: ' . Offline::ENV . '=1)',
             'boolval'
         )->on(fn () => Offline::enable());
+        // no '<when>': adhocore makes a '<…>' option mandatory (and without a short flag reads a
+        // placeholder as the long name). The handler gets the raw value (null when it is missing, refused
+        // too); the filter checks it again for the stored value
+        $this->option(
+            '--color',
+            'When to use colours: auto (default: when writing to a terminal, unless NO_COLOR is set), always or never',
+            fn ($value) => ColorMode::fromOption($value)->value
+        )->on(fn ($value) => Colors::setMode(ColorMode::fromOption($value)));
 
         return $this;
     }
@@ -497,6 +507,10 @@ abstract class AbstractCommand extends Command
         $arguments = [...$arguments, '--base-path', $this->getOmekaPath(), '--verbosity', (string) $verbosity];
         if (in_array('--debug', $_SERVER['argv'] ?? [], true)) {
             $arguments[] = '--debug';
+        }
+        // an Auto child decides for itself, on the same (inherited) streams
+        if (Colors::mode() !== ColorMode::Auto) {
+            $arguments = [...$arguments, '--color', Colors::mode()->value];
         }
 
         $command = implode(' ', array_map(

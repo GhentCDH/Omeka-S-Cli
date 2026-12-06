@@ -285,6 +285,18 @@ assert_success "module:search --unregistered (modules not on omeka.org)"   bash 
 assert_success "module:search --refresh (re-fetch repository data)"   $CLI module:search common --refresh
 assert_success "module:download common (using repository)"    $CLI module:download common
 assert_success "module:download common version 3.4.82 (force download)"    $CLI module:download common:3.4.82 --force
+
+# colour: only in a terminal (the runner has none), unless --color always
+ESC=$'\033'
+assert_output_is "table data in a pipe has no colour codes" "0"   bash -c "$CLI module:list | grep -c '$ESC'"
+assert_output_is "help in a pipe has no colour codes" "0"         bash -c "$CLI module:list --help | grep -c '$ESC'"
+assert_success "messages in a file have no colour codes" \
+    bash -c "out=\$($CLI module:download common 2>&1 >/dev/null); echo \"\$out\" | grep -q 'already exists' && ! echo \"\$out\" | grep -q '$ESC'"
+assert_success "--color always keeps colour in a pipe" \
+    bash -c "$CLI module:download common --color always 2>&1 >/dev/null | grep -q '$ESC'"
+assert_success "--color always wins over NO_COLOR" \
+    bash -c "NO_COLOR=1 $CLI module:download common --color always 2>&1 >/dev/null | grep -q '$ESC'"
+assert_fail    "an invalid --color value fails"          $CLI core:version --color sometimes
 assert_output_contains "module:status common is 'not_installed'" "not_installed"   $CLI module:status common
 assert_success "module:status common --json"    bash -c "$CLI module:status common --json | jq ."
 assert_success "module:install common"    $CLI module:install common

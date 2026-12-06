@@ -18,6 +18,9 @@ class Application extends \Ahc\Cli\Application
         // set error handler
         $this->onException([$this, 'onError']);
 
+        // data on stdout gets colour only when Colors says so (a terminal, --color)
+        $this->io(new Interactor());
+
         // update color schema
         \Ahc\Cli\Output\Color::style('info', [
             'fg' => \Ahc\Cli\Output\Color::WHITE,

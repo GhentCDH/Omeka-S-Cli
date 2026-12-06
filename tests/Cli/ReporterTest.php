@@ -1,8 +1,12 @@
 <?php
 namespace Tests\Cli;
 
+use Ahc\Cli\Output\Color;
 use Ahc\Cli\Output\Writer;
+use OSC\Cli\ColorMode;
+use OSC\Cli\Colors;
 use OSC\Cli\Reporter;
+use OSC\Cli\StreamColor;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -23,12 +27,22 @@ class ReporterTest extends TestCase
     protected function tearDown(): void
     {
         @unlink($this->file);
+        Colors::reset();
         putenv($this->noColor === false ? 'NO_COLOR' : "NO_COLOR={$this->noColor}");
     }
 
     private function reporter(): Reporter
     {
         return new Reporter(new Writer($this->file), fn(): int => $this->level);
+    }
+
+    /** A reporter whose writer colours (Always), and adhocore's Color to build the expected strings. */
+    private function colouredReporter(): array
+    {
+        putenv('NO_COLOR');
+        Colors::setMode(ColorMode::Always);
+        $handle = fopen($this->file, 'a');
+        return [new Reporter(new Writer($this->file, new StreamColor($handle)), fn(): int => $this->level), new Color()];
     }
 
     private function written(): string
@@ -191,6 +205,47 @@ class ReporterTest extends TestCase
         $reporter->section('Modules', 'detail', 'status');
         $reporter->heading('Phase 1/2');
         $this->assertSame('', $this->written());
+    }
+
+    public function testStatusHasColourAndTheRestIsPlain(): void
+    {
+        $this->level = Reporter::DEBUG;
+        $c = new Color();
+        $expected = [
+            'info' => 'a' . PHP_EOL,
+            'note' => 'a' . PHP_EOL,
+            'success' => $c->ok('a') . PHP_EOL,
+            'warning' => $c->warn('a') . PHP_EOL,
+            'error' => $c->error('a') . PHP_EOL,
+            'debug' => $c->line('a', ['fg' => 39, 'mod' => 2]) . PHP_EOL,
+        ];
+        foreach ($expected as $method => $line) {
+            [$reporter] = $this->colouredReporter();
+            $reporter->{$method}('a');
+            $this->assertSame($line, $this->written(), $method);
+        }
+    }
+
+    public function testAStepColoursItsResult(): void
+    {
+        [$reporter, $c] = $this->colouredReporter();
+        $reporter->info('Download x', work: fn () => 1);
+        $this->assertSame('Download x ... ' . $c->ok('done') . PHP_EOL, $this->written());
+
+        [$reporter] = $this->colouredReporter();
+        try {
+            $reporter->info('Download x', work: fn () => throw new \RuntimeException('boom'));
+        } catch (\RuntimeException) {
+        }
+        $this->assertSame('Download x ... ' . $c->error('failed') . PHP_EOL, $this->written());
+    }
+
+    public function testTheSectionTitleStaysCyan(): void
+    {
+        [$reporter, $c] = $this->colouredReporter();
+        $reporter->section('Modules', 'detail');
+        $this->assertStringContainsString($c->boldCyan('Modules'), $this->written());
+        $this->assertStringContainsString($c->line('  detail', ['fg' => 39, 'mod' => 2]), $this->written());
     }
 
     public function testStderrWriterIsSharedPerProcess(): void
