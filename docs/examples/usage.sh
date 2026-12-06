@@ -79,9 +79,16 @@ omeka-s-cli module:list --json | jq -r '.[] | select(.state == "active") | .id'
 # --8<-- [end:jq]
 omeka-s-cli module:list --json | jq -e 'type == "array"'
 
-# --8<-- [start:no-color]
-NO_COLOR=1 omeka-s-cli module:download common > download.log 2>&1
-# --8<-- [end:no-color]
+# --8<-- [start:color]
+NO_COLOR=1 omeka-s-cli module:download common
+omeka-s-cli module:download common --color always 2> download.log
+omeka-s-cli module:download common --color never
+# --8<-- [end:color]
+# --color always: colour codes even in a file
+grep -q 'already exists' download.log
+grep -q $'\e' download.log
+# by default a file (or a pipe) gets none
+omeka-s-cli module:download common 2> download.log
 grep -q 'already exists' download.log
 ! grep -q $'\e' download.log || exit 1
 rm download.log

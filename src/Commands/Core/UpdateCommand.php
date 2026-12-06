@@ -153,7 +153,7 @@ class UpdateCommand extends AbstractCommand
 
     /**
      * Report a staging directory that was, or may be, left in or next to the web root. A warning
-     * normally; under --quiet an error message, which --quiet does not hide, so a script still learns
+     * normally; under --quiet an error message (errors print under --quiet), so a script still learns
      * about it. The exit code is not changed: the update itself succeeded.
      */
     private function reportLeftover(string $message): void
@@ -161,7 +161,7 @@ class UpdateCommand extends AbstractCommand
         if ($this->isVerbose(self::VERBOSITY_OUTCOMES)) {
             $this->warning($message);
         } else {
-            $this->io()->error($message, true);
+            $this->error($message);
         }
     }
 }
