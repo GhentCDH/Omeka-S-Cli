@@ -2,6 +2,7 @@
 namespace OSC\Commands\Config;
 
 use OSC\Commands\AbstractCommand;
+use OSC\Extension\OutputFormat;
 
 class ThemesCommand extends AbstractCommand
 {
@@ -14,16 +15,14 @@ class ThemesCommand extends AbstractCommand
     public function defaults(): self {
         parent::defaults();
         $this->option('-a --active', 'Export active themes only', 'boolval', false);
-        $this->optionEnv();
-        $this->optionJson();
+        $this->option('-e --env', 'Output ENV variable', 'boolval', false);
+        $this->outputFormats(OutputFormat::Json);
 
         return $this;
     }
 
-    public function execute(?bool $active = false): void
+    public function execute(?bool $active = false, ?bool $env = false): void
     {
-        $format = $this->getOutputFormat('table');
-
         $themeApi = $this->themeApi();
 
         $themes = $themeApi->getThemes();
@@ -40,13 +39,10 @@ class ThemesCommand extends AbstractCommand
             $output[] = ["id" => $theme->getId(), "version" => $theme->getIni()['version'], "active" => $themeActive];
         }
 
-        switch ($format) {
-            case 'env':
-                $output = implode(' ', array_map(function ($item) { return "{$item['id']}:{$item['version']}"; }, $output));
-                $this->echo($output);
-                break;
-            default:
-                $this->outputFormatted($output, $format);
+        if ($env) {
+            $this->echo(implode(' ', array_map(fn ($item) => "{$item['id']}:{$item['version']}", $output)));
+            return;
         }
+        $this->outputFormatted($output, OutputFormat::Table);
     }
 }

@@ -6,6 +6,7 @@ use OSC\Blueprint\BlueprintExporter;
 use OSC\Blueprint\ExportOptions;
 use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Helper\Path;
+use OSC\Extension\OutputFormat;
 
 class ExportCommand extends AbstractBlueprintCommand
 {
@@ -41,16 +42,16 @@ class ExportCommand extends AbstractBlueprintCommand
         $jsonc = $this->render($blueprint, $exporter->unresolvedVocabularies());
 
         if ($output === null) {
-            $this->echo($jsonc);
+            $this->output()->raw($jsonc);
             return;
         }
 
-        Path::writeFile($output, $jsonc . "\n", "Could not write the blueprint to '{$output}'");
+        Path::writeFile($output, $jsonc, "Could not write the blueprint to '{$output}'");
         $this->success("Blueprint exported to '{$output}'.");
     }
 
     /**
-     * Render the blueprint as jsonc: a header comment plus pretty JSON.
+     * Render the blueprint as jsonc: a header comment plus pretty JSON, ending in a newline.
      *
      * @param string[] $unresolvedVocabularies
      */
@@ -64,8 +65,6 @@ class ExportCommand extends AbstractBlueprintCommand
                 . implode(', ', $unresolvedVocabularies) . ".\n";
         }
 
-        $json = json_encode($blueprint, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        return $header . $json;
+        return $header . $this->output()->render($blueprint, OutputFormat::Json);
     }
 }

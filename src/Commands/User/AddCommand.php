@@ -5,6 +5,7 @@ use ErrorException;
 use InvalidArgumentException;
 use Omeka\Api\Representation\UserRepresentation;
 use Omeka\Entity\User;
+use OSC\Extension\OutputFormat;
 
 class AddCommand extends AbstractUserCommand
 {
@@ -13,7 +14,7 @@ class AddCommand extends AbstractUserCommand
         parent::__construct('user:add', 'Add a new user');
         $this->option('-i --inactive', 'Set the user inactive (default: active)', 'boolval', false);
         $this->option('-e --ignore-existing', 'Ignore if the user already exists (default: throw an error)', 'boolval', false);
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
         $this->argument('<email>', 'Email address of the user');
         $this->argument('<name>', 'Display name of the user');
         $this->argument('<role>', 'Role of the user (global_admin, site_admin, editor, reviewer, author, researcher, or a role added by a module)');
@@ -78,7 +79,7 @@ class AddCommand extends AbstractUserCommand
                 'is_active' => $userRepresentation->isActive(),
                 'role' => $userRepresentation->role()
             ];
-            $this->outputFormatted($userEntry, 'json');
+            $this->outputFormatted($userEntry);
         }
 
         $this->success("User '{$email}' created with role '{$role}'.");

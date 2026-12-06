@@ -1,27 +1,25 @@
 <?php
 namespace OSC\Commands\Site;
 
+use OSC\Extension\OutputFormat;
+
 class ListPermissionsCommand extends AbstractSiteCommand
 {
     public function __construct()
     {
         parent::__construct('site:list-permissions', 'List the user permissions of a site');
         $this->argument('<site>', 'Site ID or slug');
-        $this->optionJson();
-        $this->optionCSV();
-        $this->optionTable();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv);
     }
 
     public function execute(string $site): void
     {
-        $format = $this->getOutputFormat('table');
-
         $siteRepresentation = $this->requireSite($site);
         $permissions = $this->siteApi()->getPermissions($siteRepresentation);
 
         if (empty($permissions)) {
             $this->warning("Site '{$siteRepresentation->slug()}' has no user permissions.");
-            $this->outputFormatted([], $format);
+            $this->outputFormatted([], OutputFormat::Table);
             return;
         }
 
@@ -36,6 +34,6 @@ class ListPermissionsCommand extends AbstractSiteCommand
         }
 
         $this->info("Found " . count($data) . " permission(s).");
-        $this->outputFormatted($data, $format);
+        $this->outputFormatted($data, OutputFormat::Table);
     }
 }

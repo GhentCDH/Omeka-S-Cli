@@ -2,6 +2,7 @@
 namespace OSC\Commands\Theme;
 
 use OSC\Helper\Offline;
+use OSC\Extension\OutputFormat;
 
 class ListCommand extends AbstractThemeCommand
 {
@@ -10,8 +11,7 @@ class ListCommand extends AbstractThemeCommand
     public function __construct()
     {
         parent::__construct('theme:list', 'List downloaded themes');
-        $this->optionJson();
-        $this->optionCSV();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Csv);
         $this->optionExtended();
 
         $this->option('--outdated',     'Show outdated themes',               null, false);
@@ -22,8 +22,6 @@ class ListCommand extends AbstractThemeCommand
         if ($outdated) {
             Offline::assertOnline('check for outdated themes');
         }
-        $format = $this->getOutputFormat('table');
-
         $themes = $this->themeApi()->getThemes();
 
         $output = [];
@@ -37,6 +35,6 @@ class ListCommand extends AbstractThemeCommand
         }
 
         $this->noteOfflineLatestVersions();
-        $this->outputFormatted($output, $format);
+        $this->outputFormatted($output, OutputFormat::Table);
     }
 }

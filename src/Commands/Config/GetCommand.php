@@ -4,6 +4,7 @@ namespace OSC\Commands\Config;
 use Omeka\Settings\Settings;
 use OSC\Commands\AbstractCommand;
 use OSC\Exceptions\NotFoundException;
+use OSC\Cli\Output;
 
 class GetCommand extends AbstractCommand
 {
@@ -30,6 +31,6 @@ class GetCommand extends AbstractCommand
             throw new NotFoundException('Setting not found: ' . $id);
         }
 
-        $this->echo(json_encode($value));
+        $this->echo(json_encode($value, Output::JSON_FLAGS));
     }
 }

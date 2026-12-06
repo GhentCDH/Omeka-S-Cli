@@ -12,6 +12,7 @@ use OSC\Helper\Config\MediaConfig;
 use OSC\Helper\ErrorStoreFormatter;
 use OSC\Helper\ResourceFetcher;
 use OSC\Resource\MediaIngesters;
+use OSC\Extension\OutputFormat;
 
 class AddCommand extends AbstractCommand
 {
@@ -26,7 +27,7 @@ class AddCommand extends AbstractCommand
         $this->option('--source', 'What to ingest: a local path or URL (upload), a URL (url, iiif, oembed, youtube) or HTML (html)');
         $this->option('--title', 'Title of the media');
         $this->option('--alt-text', 'Alternative text of the media');
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
         $this->usage(
             'media:add ITEM --ingester INGESTER --source SOURCE [options]<eol/>'
             . '<eol/>Examples:<eol/><eol/>'
@@ -96,7 +97,7 @@ class AddCommand extends AbstractCommand
         }
 
         if ($json) {
-            $this->outputFormatted(['id' => $created->id(), 'item' => (int) $item, 'ingester' => $media->ingester()], 'json');
+            $this->outputFormatted(['id' => $created->id(), 'item' => (int) $item, 'ingester' => $media->ingester()]);
             return;
         }
         $this->success("Media {$created->id()} added to item {$item}.");

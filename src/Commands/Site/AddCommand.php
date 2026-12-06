@@ -3,6 +3,7 @@ namespace OSC\Commands\Site;
 
 use InvalidArgumentException;
 use OSC\Helper\Config\SiteConfig;
+use OSC\Extension\OutputFormat;
 
 class AddCommand extends AbstractSiteCommand
 {
@@ -18,7 +19,7 @@ class AddCommand extends AbstractSiteCommand
         $this->option('--no-assign-new-items', 'Do not add newly created items to the site automatically');
         $this->option('--owner', 'Owner of the site, by user ID or email address (default: the first global administrator)');
         $this->option('-e --ignore-existing', 'Ignore if the site already exists (default: throw an error)', 'boolval', false);
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
     }
 
     public function execute(
@@ -72,7 +73,7 @@ class AddCommand extends AbstractSiteCommand
 
         // output the site in JSON if requested
         if ($json) {
-            $this->outputFormatted($this->siteRow($site, $siteApi->getDefaultSiteId()), 'json');
+            $this->outputFormatted($this->siteRow($site, $siteApi->getDefaultSiteId()));
         }
 
         $this->success("Site '{$site->slug()}' created.");

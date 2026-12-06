@@ -9,6 +9,7 @@ use OSC\Omeka\OmekaInstance;
 use OSC\Resource\OmekaCatalog;
 use OSC\Resource\QueryBuilder;
 use OSC\Resource\ResourceType;
+use OSC\Extension\OutputFormat;
 
 /**
  * Base of the item and item set commands: each command class is registered once per ResourceType
@@ -81,7 +82,6 @@ abstract class AbstractResourceCommand extends AbstractCommand
     /** List the resources matching the filter options (and a fulltext search text). */
     protected function listResources(?string $text = null): void
     {
-        $format = $this->getOutputFormat('table');
         $values = $this->values();
         $instance = $this->getOmekaInstance();
         $query = $this->query($instance, [
@@ -94,14 +94,14 @@ abstract class AbstractResourceCommand extends AbstractCommand
         $resources = $response->getContent();
         if (!$resources) {
             $this->warning("No {$this->plural()} found.");
-            $this->outputFormatted([], $format);
+            $this->outputFormatted([], OutputFormat::Table);
             return;
         }
         $total = $response->getTotalResults();
         if ($total > count($resources)) {
             $this->info(sprintf('Showing %d of %d %s; use --limit and --page for more.', count($resources), $total, $this->plural()));
         }
-        $this->outputFormatted(array_map(fn($r) => $this->row($r), $resources), $format);
+        $this->outputFormatted(array_map(fn($r) => $this->row($r), $resources), OutputFormat::Table);
     }
 
     /** One row of list output. */

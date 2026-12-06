@@ -3,6 +3,7 @@ namespace OSC\Commands\Site;
 
 use InvalidArgumentException;
 use OSC\Helper\Config\SiteConfig;
+use OSC\Extension\OutputFormat;
 
 class UpdateCommand extends AbstractSiteCommand
 {
@@ -20,7 +21,7 @@ class UpdateCommand extends AbstractSiteCommand
         $this->option('--assign-new-items', 'Add newly created items to the site automatically', 'boolval', false);
         $this->option('--stop-assigning-new-items', 'Stop adding newly created items to the site', 'boolval', false);
         $this->optionIgnoreNotFound('site');
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
     }
 
     public function execute(
@@ -75,7 +76,7 @@ class UpdateCommand extends AbstractSiteCommand
 
         // prepare output for JSON format, if requested
         if ($json) {
-            $this->outputFormatted($this->siteRow($siteRepresentation, $siteApi->getDefaultSiteId()), 'json');
+            $this->outputFormatted($this->siteRow($siteRepresentation, $siteApi->getDefaultSiteId()));
         }
 
         if (!$data && !$default) {

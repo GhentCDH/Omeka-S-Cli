@@ -2,6 +2,7 @@
 namespace OSC\Commands\Module;
 
 use OSC\Manager\Module\Manager as ModuleRepositoryManager;
+use OSC\Extension\OutputFormat;
 
 class RepositoriesCommand extends AbstractModuleCommand
 {
@@ -10,13 +11,11 @@ class RepositoriesCommand extends AbstractModuleCommand
     public function __construct()
     {
         parent::__construct('module:repositories', 'List available module repositories');
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
     }
 
     public function execute(?bool $json = false): void
     {
-        $format = $this->getOutputFormat('table');
-
         $repositories = ModuleRepositoryManager::getInstance()->repositories();
 
         $result_array = [];
@@ -27,6 +26,6 @@ class RepositoriesCommand extends AbstractModuleCommand
             ];
         }
 
-        $this->outputFormatted($result_array, $format);
+        $this->outputFormatted($result_array, OutputFormat::Table);
     }
 }

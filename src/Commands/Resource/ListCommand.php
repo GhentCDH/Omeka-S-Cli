@@ -2,6 +2,7 @@
 namespace OSC\Commands\Resource;
 
 use OSC\Resource\ResourceType;
+use OSC\Extension\OutputFormat;
 
 class ListCommand extends AbstractResourceCommand
 {
@@ -11,8 +12,7 @@ class ListCommand extends AbstractResourceCommand
         $this->optionFilters();
         $this->option('--limit', 'Maximum number of results (default: ' . self::DEFAULT_LIMIT . ')');
         $this->option('--page', 'Page of results to show (with --limit)');
-        $this->optionJson();
-        $this->optionCSV();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Csv);
         $prefix = $type->commandPrefix();
         $this->usage(
             "{$prefix}:list [options]<eol/>"

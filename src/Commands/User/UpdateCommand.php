@@ -3,6 +3,7 @@ namespace OSC\Commands\User;
 
 use InvalidArgumentException;
 use Omeka\Api\Representation\UserRepresentation;
+use OSC\Extension\OutputFormat;
 
 class UpdateCommand extends AbstractUserCommand
 {
@@ -16,7 +17,7 @@ class UpdateCommand extends AbstractUserCommand
         $this->option('--activate', 'Activate the user', 'boolval', false);
         $this->option('--deactivate', 'Deactivate the user', 'boolval', false);
         $this->optionIgnoreNotFound('user');
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
     }
 
     public function execute(
@@ -64,7 +65,7 @@ class UpdateCommand extends AbstractUserCommand
                 'email' => $updated->email(),
                 'is_active' => $updated->isActive(),
                 'role' => $updated->role(),
-            ], 'json');
+            ]);
         }
 
         $this->success("User '{$updated->email()}' updated.");

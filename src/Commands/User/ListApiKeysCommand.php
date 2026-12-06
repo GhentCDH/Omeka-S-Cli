@@ -3,6 +3,7 @@ namespace OSC\Commands\User;
 
 use InvalidArgumentException;
 use Omeka\Entity\ApiKey;
+use OSC\Extension\OutputFormat;
 
 class ListApiKeysCommand extends AbstractUserCommand
 {
@@ -10,9 +11,7 @@ class ListApiKeysCommand extends AbstractUserCommand
     {
         parent::__construct('user:list-api-keys', 'List API keys for a user');
         $this->argument('<user>', 'User ID or email address');
-        $this->optionJson();
-        $this->optionTable();
-        $this->optionCsv();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv);
     }
 
     public function execute(string $user): void
@@ -30,11 +29,9 @@ class ListApiKeysCommand extends AbstractUserCommand
         /** @var ApiKey[] $apiKeys */
         $apiKeys = $em->getRepository(ApiKey::class)->findBy(['owner' => $userEntity]);
 
-        $format = $this->getOutputFormat('table');
-
         if (empty($apiKeys)) {
             $this->warning("No API keys found for user '{$userRepresentation->email()}'.");
-            $this->outputFormatted([], $format);
+            $this->outputFormatted([], OutputFormat::Table);
             return;
         }
 
@@ -50,6 +47,6 @@ class ListApiKeysCommand extends AbstractUserCommand
 
         $this->info("Found " . count($keyData) . " API key(s) for user '{$userRepresentation->email()}'.");
 
-        $this->outputFormatted($keyData, $format);
+        $this->outputFormatted($keyData, OutputFormat::Table);
     }
 }

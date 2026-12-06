@@ -2,6 +2,7 @@
 namespace Tests\Commands;
 
 use OSC\Commands\AbstractCommand;
+use OSC\Commands\Config\ModulesCommand;
 use OSC\Extension\OutputFormat;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -9,20 +10,12 @@ use PHPUnit\Framework\TestCase;
 
 /** A data format option only picks the format; only --quiet silences messages. */
 #[CoversClass(AbstractCommand::class)]
+#[CoversClass(ModulesCommand::class)]
 class OutputFormatOptionsTest extends TestCase
 {
     private function command(): AbstractCommand
     {
-        return new class ('test:formats') extends AbstractCommand {
-            public function __construct(string $name)
-            {
-                parent::__construct($name);
-                $this->optionJson()->optionTable()->optionCSV()->optionEnv();
-            }
-            public function execute(): void
-            {
-            }
-        };
+        return $this->offering(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv);
     }
 
     /** A command offering the given formats through outputFormats(). */
@@ -72,7 +65,7 @@ class OutputFormatOptionsTest extends TestCase
 
     public static function formatFlags(): array
     {
-        return [['-j'], ['--json'], ['-t'], ['-c'], ['-e']];
+        return [['-j'], ['--json'], ['-t'], ['-c']];
     }
 
     #[DataProvider('formatFlags')]
@@ -80,6 +73,14 @@ class OutputFormatOptionsTest extends TestCase
     {
         $command = $this->command();
         $command->parse(['omeka-s-cli', $flag]);
+        $this->assertSame(AbstractCommand::VERBOSITY_DETAIL, $command->values()['verbosity']);
+    }
+
+    public function testConfigModulesEnvKeepsTheVerbosity(): void
+    {
+        $command = new ModulesCommand();
+        $command->parse(['omeka-s-cli', '-e']);
+        $this->assertTrue($command->values()['env']);
         $this->assertSame(AbstractCommand::VERBOSITY_DETAIL, $command->values()['verbosity']);
     }
 

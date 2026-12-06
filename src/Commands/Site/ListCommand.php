@@ -1,27 +1,25 @@
 <?php
 namespace OSC\Commands\Site;
 
+use OSC\Extension\OutputFormat;
+
 class ListCommand extends AbstractSiteCommand
 {
     public function __construct()
     {
         parent::__construct('site:list', 'List all sites');
-        $this->optionJson();
-        $this->optionCSV();
-        $this->optionTable();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv);
     }
 
     public function execute(): void
     {
         $siteApi = $this->siteApi();
 
-        $format = $this->getOutputFormat('table');
-
         // get sites
         $sites = $siteApi->getSites();
         if (empty($sites)) {
             $this->warning("No sites found.");
-            $this->outputFormatted([], $format);
+            $this->outputFormatted([], OutputFormat::Table);
             return;
         }
 
@@ -36,6 +34,6 @@ class ListCommand extends AbstractSiteCommand
 
         // output
         $this->info("Found " . count($data) . " site(s).");
-        $this->outputFormatted($data, $format);
+        $this->outputFormatted($data, OutputFormat::Table);
     }
 }

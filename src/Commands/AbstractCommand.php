@@ -111,21 +111,6 @@ abstract class AbstractCommand extends Command
         return $this;
     }
 
-    public function optionEnv(): static {
-        $this->option('-e --env', 'Output ENV variable', 'boolval', false);
-        return $this;
-    }
-
-    public function optionTable(): static {
-        $this->option('-t --table', 'Output text table', 'boolval', false);
-        return $this;
-    }
-
-    public function optionJson(): static {
-        $this->option('-j --json', 'Output json', 'boolval', false);
-        return $this;
-    }
-
     /**
      * --root: the directory the files a config file (or blueprint) names must stay inside.
      *
@@ -133,11 +118,6 @@ abstract class AbstractCommand extends Command
      */
     public function optionRoot(?string $description = null): static {
         $this->option('--root', $description ?? "Directory the files a config file names must stay inside (default: the config file's directory)");
-        return $this;
-    }
-
-    public function optionCSV(): static {
-        $this->option('-c --csv', 'Output csv', 'boolval', false);
         return $this;
     }
 
@@ -208,21 +188,6 @@ abstract class AbstractCommand extends Command
     {
         $this->warning('Dry run, no changes are made.');
         $this->note($message);
-    }
-
-    public function getOutputFormat($defaultFormat = null) {
-        $values = $this->values();
-        $supportedFormats = ['json', 'table', 'env', 'csv'];
-
-        $format = $defaultFormat;
-        foreach($supportedFormats as $supportedFormat) {
-            if ($values[$supportedFormat] ?? null) {
-                $format = $supportedFormat;
-                break;
-            }
-        }
-
-        return $format;
     }
 
     /**
@@ -383,20 +348,10 @@ abstract class AbstractCommand extends Command
         return $default;
     }
 
-    /**
-     * Print data in the format the user chose, else $default (see Output::formatted()).
-     *
-     * A string format ('json', 'table', 'csv'; null for JSON) is printed as is, whatever the user chose:
-     * the callers that still pass one chose it with getOutputFormat() already.
-     */
-    public function outputFormatted(mixed $data, OutputFormat|string|null $default = OutputFormat::Json): void
+    /** Print data in the format the user chose, else $default (see Output::formatted()). */
+    public function outputFormatted(mixed $data, OutputFormat $default = OutputFormat::Json): void
     {
-        if ($default instanceof OutputFormat) {
-            $this->output()->formatted($data, $default);
-            return;
-        }
-        $output = $this->output();
-        $output->raw($output->render($data, OutputFormat::from($default ?? OutputFormat::Json->value)));
+        $this->output()->formatted($data, $default);
     }
 
     /** Data output (stdout), in the format the user chose. */

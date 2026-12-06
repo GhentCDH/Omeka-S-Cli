@@ -6,6 +6,7 @@ use OSC\Source\LocalPath;
 use OSC\Source\DocumentSourceResolver;
 use OSC\Helper\Config\VocabularyConfig;
 use OSC\Helper\Path;
+use OSC\Extension\OutputFormat;
 
 class CreateImportConfigCommand extends AbstractVocabularyCommand
 {
@@ -44,13 +45,13 @@ class CreateImportConfigCommand extends AbstractVocabularyCommand
             }
             $config = $config->withSource($reference);
         }
-        $json = json_encode($config->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        $json = $this->output()->render($config->toArray(), OutputFormat::Json);
 
         if ($output) {
-            Path::writeFile($output, $json . "\n", "Failed to write to file '{$output}'");
+            Path::writeFile($output, $json, "Failed to write to file '{$output}'");
             $this->success("Config file written to '{$output}'.");
         } else {
-            $this->echo($json);
+            $this->output()->raw($json);
         }
     }
 }

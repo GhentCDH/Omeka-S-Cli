@@ -4,6 +4,7 @@ namespace OSC\Commands\Module;
 use OSC\Addon\AddonVersion;
 use OSC\Helper\Offline;
 use OSC\Manager\Module\Manager as ModuleRepositoryManager;
+use OSC\Extension\OutputFormat;
 
 class SearchCommand extends AbstractModuleCommand
 {
@@ -22,16 +23,13 @@ class SearchCommand extends AbstractModuleCommand
             ->option('--refresh', 'Refresh the repository data', 'boolval', false)
             ->option('--include-incompatible', 'Include modules incompatible with the current Omeka S version', 'boolval', false);
 
-        $this->optionJson();
-        $this->optionCSV();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Csv);
         $this->optionExtended();
     }
 
     public function execute(?string $query, ?bool $json = false, ?bool $extended = false, ?string $repository = null, ?bool $unregistered = false, ?bool $includeIncompatible = false): void
     {
         Offline::assertOnline('search the module repositories');
-        $format = $this->getOutputFormat('table');
-
         $manager = ModuleRepositoryManager::getInstance();
 
         if ($this->values()['refresh'] ?? false) {
@@ -66,6 +64,6 @@ class SearchCommand extends AbstractModuleCommand
             $message = ($unregistered ? "No unregistered modules found" : "No modules found") . ($query ? " for query '{$query}'" : "");
             $this->warning($message);
         }
-        $this->outputFormatted($moduleList, $format);
+        $this->outputFormatted($moduleList, OutputFormat::Table);
     }
 }
