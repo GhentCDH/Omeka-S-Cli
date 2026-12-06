@@ -30,7 +30,6 @@ class GetCommand extends AbstractCommand
             throw new NotFoundException('Setting not found: ' . $id);
         }
 
-        echo json_encode($value);
-        $this->io()->eol();
+        $this->echo(json_encode($value));
     }
 }
