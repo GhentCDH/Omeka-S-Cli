@@ -56,6 +56,20 @@ class ColorsTest extends TestCase
         $this->assertTrue(Colors::isEnabledFor($this->file));
     }
 
+    public function testTheModeIsReadFromArgv(): void
+    {
+        $this->assertSame(ColorMode::Never, ColorMode::fromArgv(['omeka-s-cli', 'x', '--help', '--color', 'never']));
+        $this->assertSame(ColorMode::Always, ColorMode::fromArgv(['omeka-s-cli', '--color=always', '--help']));
+        $this->assertSame(ColorMode::Never, ColorMode::fromArgv(['omeka-s-cli', '--color', 'always', '--color=never']));
+        $this->assertNull(ColorMode::fromArgv(['omeka-s-cli', 'x', '--help']));
+    }
+
+    public function testAnInvalidOrMissingValueInArgvIsLeftToTheParser(): void
+    {
+        $this->assertNull(ColorMode::fromArgv(['omeka-s-cli', '--color', 'sometimes']));
+        $this->assertNull(ColorMode::fromArgv(['omeka-s-cli', '--color']));
+    }
+
     public function testResetGoesBackToAuto(): void
     {
         Colors::setMode(ColorMode::Never);
