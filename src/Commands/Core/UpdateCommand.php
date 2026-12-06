@@ -33,16 +33,11 @@ class UpdateCommand extends AbstractCommand
         // Get the latest version if no version number is provided
         if (!$versionNumber) {
             Offline::assertOnline('look up the latest Omeka S version', 'pass a version number instead');
-            try {
-                $this->info("No version number supplied, getting latest core version number ... ");
-                $versionNumber = $this->webApi->getLatestOmekaVersion();
-                if (!$versionNumber) {
-                    throw new Exception("Unable to determine the latest Omeka S version.");
-                }
-                $this->info('done');
-            } finally {
-                $this->endLine();
-            }
+            $versionNumber = $this->info(
+                'No version number supplied, getting latest core version number',
+                work: fn () => $this->webApi->getLatestOmekaVersion()
+                    ?: throw new Exception("Unable to determine the latest Omeka S version.")
+            );
         }
 
 
@@ -90,49 +85,33 @@ class UpdateCommand extends AbstractCommand
             $downloader = new ZipDownloader(HttpUrl::fromUrl($url));
         }
 
-        try {
-            $this->info("Downloading Omeka S core version '$versionNumber' from $url ...");
-            $tmpDownloadPath = $downloader->download();
-            $this->info("done");
-        } finally {
-            $this->endLine();
-        }
+        $tmpDownloadPath = $this->info(
+            "Downloading Omeka S core version '{$versionNumber}' from {$url}",
+            work: fn () => $downloader->download()
+        );
 
         // everything after the download is under one try, so the download is always removed
         $swap = null;
         $updated = false;
         try {
-            try {
-                $this->info("Verify core files ... ");
-                $srcPath = Path::findSubpath($tmpDownloadPath, 'application');
-                if (!$srcPath) {
-                    throw new Exception("The downloaded core files are invalid.");
-                }
-                $this->info("done");
-            } finally {
-                $this->endLine();
-            }
+            $srcPath = $this->info(
+                'Verify core files',
+                work: fn () => Path::findSubpath($tmpDownloadPath, 'application')
+                    ?: throw new Exception("The downloaded core files are invalid.")
+            );
 
             // the new files are staged first and swapped in with renames: a failure leaves the previous
             // core in place (or names what could not be restored)
             $oldVersion = OmekaVersion::getVersion($destPath) ?? 'unknown';
             $swap = new CoreSwap($destPath);
-            try {
-                $this->info("Stage new core files ... ");
-                $swap->stage($srcPath, $stageDir);
-                $this->info("done in {$swap->stagePath()}");
-            } finally {
-                $this->endLine();
-            }
+            $this->info(
+                'Stage new core files',
+                work: fn () => $swap->stage($srcPath, $stageDir),
+                done: fn () => "done in {$swap->stagePath()}"
+            );
 
-            try {
-                $this->info("Replace core files ... ");
-                $swap->swap();
-                $updated = true;
-                $this->info("done");
-            } finally {
-                $this->endLine();
-            }
+            $this->info('Replace core files', work: fn () => $swap->swap());
+            $updated = true;
 
             // the core is replaced from here on: a failure below is a warning, and CoreSwap then keeps the
             // previous files in the stage
@@ -163,11 +142,8 @@ class UpdateCommand extends AbstractCommand
             }
             // a failure here must not hide the error that is propagating (it may say where the previous files are)
             try {
-                $this->info("Cleaning up {$tmpDownloadPath} ... ");
-                Path::removeFolder($tmpDownloadPath);
-                $this->info("done");
+                $this->info("Cleaning up {$tmpDownloadPath}", work: fn () => Path::removeFolder($tmpDownloadPath));
             } catch (Throwable $e) {
-                $this->endLine();
                 $this->warning("Could not remove the download '{$tmpDownloadPath}': {$e->getMessage()}");
             }
         }

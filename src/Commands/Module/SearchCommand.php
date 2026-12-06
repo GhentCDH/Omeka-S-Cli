@@ -35,8 +35,7 @@ class SearchCommand extends AbstractModuleCommand
         $manager = ModuleRepositoryManager::getInstance();
 
         if ($this->values()['refresh'] ?? false) {
-            $this->info("Refreshing module repositories...");
-            $manager->refreshRepositories();
+            $this->info('Refreshing module repositories', work: fn () => $manager->refreshRepositories());
         }
 
         if ($unregistered) {

@@ -48,8 +48,7 @@ class ValidateCommand extends AbstractBlueprintCommand
         $loader = new BlueprintLoader(null, $root, $selfContained, $validator);
 
         if ($refresh) {
-            $this->info('Refreshing the blueprint schema from the shared repository...');
-            $validator->refresh();
+            $this->info('Refreshing the blueprint schema from the shared repository', work: fn () => $validator->refresh());
         }
 
         if ($as !== null) {

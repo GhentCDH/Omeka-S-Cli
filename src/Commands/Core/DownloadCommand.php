@@ -74,16 +74,11 @@ class DownloadCommand extends AbstractModuleCommand
         } else {
             // Get the latest version if no version number is provided
             if (!$versionNumber) {
-                try {
-                    $this->debug("No version number supplied, getting latest core version number ... ");
-                    $versionNumber = $this->webApi->getLatestOmekaVersion();
-                    if (!$versionNumber) {
-                        throw new Exception("Unable to determine the latest Omeka S version.");
-                    }
-                    $this->debug('done');
-                } finally {
-                    $this->debug("");
-                }
+                $versionNumber = $this->debug(
+                    'No version number supplied, getting latest core version number',
+                    work: fn () => $this->webApi->getLatestOmekaVersion()
+                        ?: throw new Exception("Unable to determine the latest Omeka S version.")
+                );
             }
 
             if ($versionNumber === "dev") {
@@ -96,38 +91,22 @@ class DownloadCommand extends AbstractModuleCommand
             $label = "version {$versionNumber}";
         }
 
-        try {
-            $this->info("Downloading Omeka S core {$label} from {$url} ... ");
-            $tmpDownloadPath = $downloader->download();
-            $this->info("done");
-        } finally {
-            $this->endLine();
-        }
+        $tmpDownloadPath = $this->info(
+            "Downloading Omeka S core {$label} from {$url}",
+            work: fn () => $downloader->download()
+        );
 
-        try {
-            $this->info("Verify core files ... ");
-            $srcPath = Path::findSubpath($tmpDownloadPath, 'application');
-            if (!$srcPath) {
-                throw new Exception("The downloaded core files are invalid.");
-            }
-            $this->info("done");
-        } finally {
-            $this->endLine();
-        }
+        $srcPath = $this->info(
+            'Verify core files',
+            work: fn () => Path::findSubpath($tmpDownloadPath, 'application')
+                ?: throw new Exception("The downloaded core files are invalid.")
+        );
 
         // Copy folders
-        try {
-            $this->info("Copying files ...");
-            Path::copyFolder($srcPath, $destinationPath);
-            $this->info("done");
-        } finally {
-            $this->info("");
-        }
+        $this->info('Copying files', work: fn () => Path::copyFolder($srcPath, $destinationPath));
 
         // Clean up temporary files
-        $this->debug("Cleaning up {$tmpDownloadPath} ... ");
-        Path::removeFolder($tmpDownloadPath);
-        $this->debug("done");
+        $this->debug("Cleaning up {$tmpDownloadPath}", work: fn () => Path::removeFolder($tmpDownloadPath));
 
         $this->success("Omeka S core {$label} downloaded to {$destinationPath}.");
     }

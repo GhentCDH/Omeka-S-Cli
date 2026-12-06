@@ -259,12 +259,6 @@ abstract class AbstractCommand extends Command
         return $this->reporter()->info($message, $work, $done);
     }
 
-    /** @deprecated Write a step with info($message, work: ...) instead. */
-    public function endLine(): void
-    {
-        $this->reporter()->endLine();
-    }
-
     public function note(string $message): void
     {
         $this->reporter()->note($message);

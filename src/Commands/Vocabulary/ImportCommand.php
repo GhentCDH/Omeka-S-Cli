@@ -44,13 +44,10 @@ class ImportCommand extends AbstractVocabularyCommand
             // a config file: its source is written in a file, so the file rules apply (relative to the
             // config, inside its folder or --root, no absolute path)
             $document = Document::open(CliSourceResolver::file($config, $this->getCwd()), $root);
-            try {
-                $this->info("Load configuration from {$document->source->display()} ... ");
-                $data = ResourceFetcher::fetchJson($document->source);
-                $this->info("done");
-            } finally {
-                $this->info("");
-            }
+            $data = $this->info(
+                "Load configuration from {$document->source->display()}",
+                work: fn () => ResourceFetcher::fetchJson($document->source)
+            );
             if (!is_array($data)) {
                 throw new InvalidArgumentException("Invalid configuration file: {$document->source->display()}");
             }

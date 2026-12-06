@@ -95,19 +95,6 @@ class Reporter
         return $this->message(self::DETAIL, 'info', $message, $work, $done);
     }
 
-    /**
-     * End a progress line started with info($message) (no eol): only when info() printed it, so
-     * --quiet output gets no empty lines.
-     *
-     * @deprecated Write a step with info($message, work: ...) instead; removed with the last caller.
-     */
-    public function endLine(): void
-    {
-        if ($this->isVerbose(self::DETAIL)) {
-            $this->writer->eol();
-        }
-    }
-
     /** A neutral, structural narrative line (e.g. a deploy step), shown at the outcome tier. */
     public function note(string $message): void
     {

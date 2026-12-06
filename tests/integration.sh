@@ -326,6 +326,8 @@ assert_success "module:download --offline from a zip release still works" \
     $CLI module:download https://github.com/Daniel-KM/Omeka-S-module-Log/releases/download/3.4.36/Log-3.4.36.zip --offline --force
 assert_fail    "module:update --all --offline fails" $CLI module:update --all --offline
 assert_fail    "module:download nonexistent-module-xyz"   $CLI module:download nonexistent-module-xyz --install
+assert_output_contains "a failed download step ends with 'failed'" "\.\.\. failed" \
+    bash -c "NO_COLOR=1 $CLI module:download https://example.invalid/missing.zip 2>&1; true"
 
 assert_success "module:download customvocab --install (from git repo)"             $CLI module:download https://github.com/omeka-s-modules/CustomVocab.git --install
 assert_success "module:download AdvancedResourceTemplate --install (outdated version)"    $CLI module:download advancedresourcetemplate:3.4.51 --install

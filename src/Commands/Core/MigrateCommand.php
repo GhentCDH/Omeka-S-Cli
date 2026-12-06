@@ -31,13 +31,10 @@ class MigrateCommand extends AbstractCommand
         }
 
         // Perform the migration
-        try {
-            $this->info('Database migrations required. Starting upgrade process ... ');
-            $migrationManager->upgrade();
-            $this->info('done');
-        } finally {
-            $this->endLine();
-        }
+        $this->info(
+            'Database migrations required. Starting upgrade process',
+            work: fn () => $migrationManager->upgrade()
+        );
 
         $this->success("Database migrated.");
     }

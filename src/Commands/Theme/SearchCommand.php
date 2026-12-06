@@ -30,8 +30,7 @@ class SearchCommand extends AbstractThemeCommand
 
         // refresh repositories?
         if ($this->values()['refresh'] ?? false) {
-            $this->info("Refreshing theme repositories...");
-            $manager->refreshRepositories();
+            $this->info('Refreshing theme repositories', work: fn () => $manager->refreshRepositories());
         }
 
         $themeResults = $query ? $manager->search($query) : $manager->list();

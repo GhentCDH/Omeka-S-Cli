@@ -193,17 +193,6 @@ class ReporterTest extends TestCase
         $this->assertSame('', $this->written());
     }
 
-    public function testEndLineOnlyAtDetail(): void
-    {
-        $reporter = $this->reporter();
-        $this->level = Reporter::OUTCOMES;
-        $reporter->endLine();
-        $this->assertSame('', $this->written());
-        $this->level = Reporter::DETAIL;
-        $reporter->endLine();
-        $this->assertSame(PHP_EOL, $this->written());
-    }
-
     public function testStderrWriterIsSharedPerProcess(): void
     {
         $this->assertSame(Reporter::stderrWriter(), Reporter::stderrWriter());

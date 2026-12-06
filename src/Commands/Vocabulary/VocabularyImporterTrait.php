@@ -129,12 +129,13 @@ trait VocabularyImporterTrait
         if ($existingVocabulary && $update) {
             // Get diff between existing and new vocabulary
             try {
-                $this->info("Updating existing vocabulary from {$source} ... ");
-                $diff = $rdfImporter->getDiff($strategy, $namespaceUri, $importerOptions['options']);
-                $rdfImporter->update($existingVocabulary->id(), $diff);
-                $this->info('done');
+                $this->info("Updating existing vocabulary from {$source}", work: function () use (
+                    $rdfImporter, $strategy, $namespaceUri, $importerOptions, $existingVocabulary
+                ) {
+                    $diff = $rdfImporter->getDiff($strategy, $namespaceUri, $importerOptions['options']);
+                    $rdfImporter->update($existingVocabulary->id(), $diff);
+                });
             } catch (ValidationException $e) {
-                $this->info('');
                 throw new \Exception("Could not update vocabulary (" . $e->getMessage() . ").");
             }
 
@@ -142,16 +143,12 @@ trait VocabularyImporterTrait
         } else {
             // Import new vocabulary
             try {
-                $this->info("Importing vocabulary from {$source} ... ");
-                $response = $rdfImporter->import(
+                $this->info("Importing vocabulary from {$source}", work: fn () => $rdfImporter->import(
                     $importerOptions['strategy'],
                     $importerOptions['vocabulary'],
                     $importerOptions['options']
-                );
-                $vocabulary = $response->getContent();
-                $this->info('done');
+                ));
             } catch (\Exception $e) {
-                $this->info('');
                 throw new \Exception("Could not import vocabulary ({$e->getMessage()})");
             }
 
