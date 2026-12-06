@@ -64,7 +64,7 @@ class MessageStreamTest extends TestCase
         $command->error('e');
         $command->section('S');
         $command->heading('H');
-        $command->echo('data', true);
+        $command->echo('data');
 
         $this->assertSame("data\n", file_get_contents($this->dataFile));
         $messages = (string) file_get_contents($this->messageFile);

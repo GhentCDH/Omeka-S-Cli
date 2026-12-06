@@ -50,7 +50,7 @@ class CreateImportConfigCommand extends AbstractVocabularyCommand
             Path::writeFile($output, $json . "\n", "Failed to write to file '{$output}'");
             $this->success("Config file written to '{$output}'.");
         } else {
-            $this->echo($json, true);
+            $this->echo($json);
         }
     }
 }

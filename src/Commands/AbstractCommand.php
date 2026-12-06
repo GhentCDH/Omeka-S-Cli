@@ -302,12 +302,10 @@ abstract class AbstractCommand extends Command
         $this->reporter()->error($message);
     }
 
-    public function echo(string $message, bool $eol = false): void
+    /** A line of data on stdout (a version, a document), never silenced: the data twin of note(). */
+    public function echo(string $text): void
     {
-        $this->io()->writer()->raw($message);
-        if ($eol) {
-            $this->io()->eol();
-        }
+        $this->io()->writer()->raw($text . PHP_EOL);
     }
 
     public function beQuiet(): void {

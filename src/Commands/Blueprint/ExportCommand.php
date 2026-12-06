@@ -41,7 +41,7 @@ class ExportCommand extends AbstractBlueprintCommand
         $jsonc = $this->render($blueprint, $exporter->unresolvedVocabularies());
 
         if ($output === null) {
-            $this->echo($jsonc, true);
+            $this->echo($jsonc);
             return;
         }
 
