@@ -21,7 +21,7 @@ class ListCommand extends AbstractCustomVocabularyCommand
         $vocabularies = $api->search('custom_vocabs')->getContent();
         if (empty($vocabularies)) {
             if ($format === 'table') {
-                $this->info('No custom vocabularies found.', true);
+                $this->info('No custom vocabularies found.');
                 return;
             }
         }

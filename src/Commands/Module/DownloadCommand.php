@@ -60,10 +60,10 @@ class DownloadCommand extends AbstractModuleCommand
         $resolved = (new AddonResolver($this->getModuleRepositoryManager(), AddonType::Module))
             ->resolve($reference, fn() => $this->getOmekaVersion(), (bool) $force);
         foreach ($resolved->warnings as $warning) {
-            $this->warn($warning, true);
+            $this->warning($warning);
         }
         foreach ($resolved->notes as $note) {
-            $this->info($note, true);
+            $this->info($note);
         }
         $moduleDirName = $resolved->dirname;
         $downloader = $resolved->downloader;
@@ -79,13 +79,7 @@ class DownloadCommand extends AbstractModuleCommand
         }
 
         // download module
-        try {
-            $this->info("Download {$downloader->display()} ... ");
-            $tmpDownloadPath = $downloader->download();
-            $this->info("done");
-        } finally {
-            $this->info("", true);
-        }
+        $tmpDownloadPath = $this->info("Download {$downloader->display()}", work: fn () => $downloader->download());
 
         try {
             // Find module folder
@@ -121,38 +115,26 @@ class DownloadCommand extends AbstractModuleCommand
                     throw new AddonExistsException(AddonType::Module, $moduleDirName, $moduleDestinationPath);
                 }
 
-                try {
-                    if ($backup) {
-                        $this->debug("Backup previous version ... ");
-                        $this->backupModule($moduleDestinationPath);
-                    } else {
-                        $this->removeModule($moduleDestinationPath);
-                        $this->debug("Remove previous version ... ");
-                    }
-                    $this->debug("done");
-                } finally {
-                    $this->debug("", true);
+                if ($backup) {
+                    $this->debug('Backup previous version', work: fn () => $this->backupModule($moduleDestinationPath));
+                } else {
+                    $this->debug('Remove previous version', work: fn () => $this->removeModule($moduleDestinationPath));
                 }
             }
 
             // Move to modules directory
-            try {
-                $this->debug("Move module to folder $moduleDestinationPath ... ");
-                Path::moveFolder($moduleSourcePath, $moduleDestinationPath);
-                $this->debug("done");
-            } finally {
-                $this->debug("", true);
-            }
+            $this->debug(
+                "Move module to folder {$moduleDestinationPath}",
+                work: fn () => Path::moveFolder($moduleSourcePath, $moduleDestinationPath)
+            );
         } finally {
             if (is_dir($tmpDownloadPath)) {
-                $this->debug("Cleaning up {$tmpDownloadPath} ... ");
-                Path::removeFolder($tmpDownloadPath);
-                $this->debug("done", true);
+                $this->debug("Cleaning up {$tmpDownloadPath}", work: fn () => Path::removeFolder($tmpDownloadPath));
             }
         }
 
         $version = $moduleIni->version();
-        $this->ok("Module '{$moduleDirName}'" . ($version ? " v{$version}" : '') . " downloaded.", true);
+        $this->success("Module '{$moduleDirName}'" . ($version ? " v{$version}" : '') . " downloaded.");
 
         if ($install) {
             $this->subCommand('module:install')->execute($moduleDirName);

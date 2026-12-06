@@ -40,7 +40,7 @@ class CreateImportConfigCommand extends AbstractVocabularyCommand
             $reference = DocumentSourceResolver::reference($location, $folder);
             // only when writing a file: printed, stdout must stay pure JSON
             if ($output && str_starts_with($reference, '../')) {
-                $this->warn("The source is outside the config file's folder: importing it needs --root.", true);
+                $this->warning("The source is outside the config file's folder: importing it needs --root.");
             }
             $config = $config->withSource($reference);
         }
@@ -48,9 +48,9 @@ class CreateImportConfigCommand extends AbstractVocabularyCommand
 
         if ($output) {
             Path::writeFile($output, $json . "\n", "Failed to write to file '{$output}'");
-            $this->ok("Config file written to '{$output}'.", true);
+            $this->success("Config file written to '{$output}'.");
         } else {
-            $this->echo($json, true);
+            $this->echo($json);
         }
     }
 }

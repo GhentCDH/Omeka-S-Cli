@@ -33,7 +33,7 @@ class ListApiKeysCommand extends AbstractUserCommand
         $format = $this->getOutputFormat('table');
 
         if (empty($apiKeys)) {
-            $this->warn("No API keys found for user '{$userRepresentation->email()}'.", true);
+            $this->warning("No API keys found for user '{$userRepresentation->email()}'.");
             $this->outputFormatted([], $format);
             return;
         }
@@ -48,7 +48,7 @@ class ListApiKeysCommand extends AbstractUserCommand
             ];
         }
 
-        $this->info("Found " . count($keyData) . " API key(s) for user '{$userRepresentation->email()}'.", true);
+        $this->info("Found " . count($keyData) . " API key(s) for user '{$userRepresentation->email()}'.");
 
         $this->outputFormatted($keyData, $format);
     }

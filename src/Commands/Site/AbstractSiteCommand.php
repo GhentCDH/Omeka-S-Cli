@@ -61,7 +61,7 @@ abstract class AbstractSiteCommand extends AbstractCommand
     protected function seedThemeSettings(SiteRepresentation $site, Theme $theme): void
     {
         if ($this->siteApi()->seedThemeSettings($site, $theme)) {
-            $this->info("Theme '{$theme->getId()}': default settings stored for site '{$site->slug()}'.", true);
+            $this->info("Theme '{$theme->getId()}': default settings stored for site '{$site->slug()}'.");
         }
     }
 

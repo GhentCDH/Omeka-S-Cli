@@ -82,7 +82,7 @@ class ExportCommand extends AbstractCommand
 
         $files = $export->files();
         if (!$files) {
-            $this->warn('No settings matched the given filters. Nothing was written.', true);
+            $this->warning('No settings matched the given filters. Nothing was written.');
             return;
         }
 
@@ -90,9 +90,9 @@ class ExportCommand extends AbstractCommand
 
         $serializer = new SettingsSerializer();
         foreach ($files as $file) {
-            $this->debug('Wrote ' . $serializer->write($file, $outputDir), true);
+            $this->debug('Wrote ' . $serializer->write($file, $outputDir));
         }
 
-        $this->ok('Exported ' . count($files) . " settings file(s) to '{$outputDir}'.", true);
+        $this->success('Exported ' . count($files) . " settings file(s) to '{$outputDir}'.");
     }
 }

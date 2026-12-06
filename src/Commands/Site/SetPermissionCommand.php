@@ -23,17 +23,16 @@ class SetPermissionCommand extends AbstractSiteCommand
 
         $current = $this->currentRole($siteRepresentation, $userRepresentation->id());
         if ($current === $role) {
-            $this->warn("User '{$email}' already has the {$role} role on site '{$slug}'.", true);
+            $this->warning("User '{$email}' already has the {$role} role on site '{$slug}'.");
             return;
         }
 
         $this->siteApi()->setPermission($siteRepresentation, $userRepresentation->id(), $role);
 
-        $this->ok(
+        $this->success(
             $current === null
                 ? "Granted '{$email}' the {$role} role on site '{$slug}'."
-                : "Changed the role of '{$email}' on site '{$slug}' from {$current} to {$role}.",
-            true
+                : "Changed the role of '{$email}' on site '{$slug}' from {$current} to {$role}."
         );
     }
 }

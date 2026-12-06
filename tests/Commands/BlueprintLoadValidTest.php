@@ -54,13 +54,13 @@ class BlueprintLoadValidTest extends TestCase
             {
                 return new BlueprintValidator($this->schema);
             }
-            public function note(string $message, bool $eol = false): void
+            public function note(string $message): void
             {
             }
-            public function warn(string $message, bool $eol = false): void
+            public function warning(string $message): void
             {
             }
-            public function error(string $message, bool $eol = false): void
+            public function error(string $message): void
             {
                 $this->printed[] = $message;
             }

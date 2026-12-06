@@ -28,7 +28,7 @@ class SelfUpdateCommand extends AbstractCommand
             // PHP refuses to open a second archive with that alias while this one runs
             if (self::isSameFile($tmpFile, $pharPath)) {
                 @unlink($tmpFile);
-                $this->ok('Already up to date (v' . OMEKA_S_CLI_VERSION . ').', true);
+                $this->success('Already up to date (v' . OMEKA_S_CLI_VERSION . ').');
                 return;
             }
 
@@ -36,7 +36,7 @@ class SelfUpdateCommand extends AbstractCommand
 
             if ($newVersion === OMEKA_S_CLI_VERSION) {
                 @unlink($tmpFile);
-                $this->ok("Already up to date (v{$newVersion}).", true);
+                $this->success("Already up to date (v{$newVersion}).");
                 return;
             }
 
@@ -47,7 +47,7 @@ class SelfUpdateCommand extends AbstractCommand
             throw $e;
         }
 
-        $this->ok("omeka-s-cli updated to v{$newVersion}.", true);
+        $this->success("omeka-s-cli updated to v{$newVersion}.");
     }
 
     private function getPharPath(): string
@@ -72,19 +72,17 @@ class SelfUpdateCommand extends AbstractCommand
 
     private function downloadLatest(): string
     {
-        $this->info('Downloading latest release ... ');
-
         $tmpFile = Path::createTempFile('omeka-s-cli-update.');
         try {
             // streamed to disk; the exception carries the cURL/HTTP reason
-            ResourceFetcher::download(HttpUrl::fromUrl(self::DOWNLOAD_URL), $tmpFile);
+            $this->info(
+                'Downloading latest release',
+                work: fn () => ResourceFetcher::download(HttpUrl::fromUrl(self::DOWNLOAD_URL), $tmpFile)
+            );
         } catch (Exception $e) {
             @unlink($tmpFile);
-            $this->endLine();
             throw $e;
         }
-
-        $this->info('done', true);
 
         return $tmpFile;
     }
@@ -133,11 +131,10 @@ class SelfUpdateCommand extends AbstractCommand
 
     private function replaceAtomically(string $pharPath, string $tmpFile): void
     {
-        $this->info('Installing update ... ');
-
         // move() falls back to overwriting the PHAR when its directory is not writable (only the file is)
-        Path::move($tmpFile, $pharPath, "Could not replace '{$pharPath}' with the downloaded update");
-
-        $this->info('done', true);
+        $this->info(
+            'Installing update',
+            work: fn () => Path::move($tmpFile, $pharPath, "Could not replace '{$pharPath}' with the downloaded update")
+        );
     }
 }

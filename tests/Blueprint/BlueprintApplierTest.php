@@ -346,7 +346,7 @@ class BlueprintApplierTest extends TestCase
         $command = $this->createMock(AbstractCommand::class);
         $reporter = $this->createMock(Reporter::class);
         $reporter->method('note')->willReturnCallback(function (string $m) use (&$notes) { $notes[] = $m; });
-        $reporter->method('warn')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
+        $reporter->method('warning')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
         if ($siteApi) {
             $command->method('getOmekaInstance')->willReturn($this->createStub(OmekaInstance::class));
         } else {
@@ -565,7 +565,7 @@ class BlueprintApplierTest extends TestCase
         $command->method('resolveOmekaPath')->willReturn($this->dir . '/omeka');
         if ($reporter === null) {
             $reporter = $this->createMock(Reporter::class);
-            $reporter->method('warn')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
+            $reporter->method('warning')->willReturnCallback(function (string $m) use (&$warnings) { $warnings[] = $m; });
         }
 
         $applier = new BlueprintApplier($command, $reporter);

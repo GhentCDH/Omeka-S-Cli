@@ -51,17 +51,17 @@ trait AddonBulkOperationTrait
             $noun,
             implode(', ', $ids)
         );
-        $this->info($summary, true);
+        $this->info($summary);
 
         foreach ($ids as $id) {
             try {
-                $this->info("{$verb} {$noun}: {$id}", true);
+                $this->info("{$verb} {$noun}: {$id}");
                 $operation($id);
-                $this->ok(ucfirst($noun) . " '{$id}' {$doneVerb}.", true);
+                $this->success(ucfirst($noun) . " '{$id}' {$doneVerb}.");
             } catch (WarningException $e) {
-                $this->warn($e->getMessage(), true);
+                $this->warning($e->getMessage());
             } catch (Throwable $e) {
-                $this->error($e->getMessage(), true);
+                $this->error($e->getMessage());
                 $success = false;
             }
         }

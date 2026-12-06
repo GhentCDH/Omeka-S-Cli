@@ -28,11 +28,11 @@ class ExistsCommand extends AbstractCommand
         // Check if user exists
         $userExists = $api->search('users', ['email' => $email])->getTotalResults() > 0;
         if ($userExists) {
-            $this->info("User with email '{$email}' exists.", true);
+            $this->info("User with email '{$email}' exists.");
             return 0;
         }
 
-        $this->info("User with email '{$email}' not found.", true);
+        $this->info("User with email '{$email}' not found.");
         return 1;
     }
 }

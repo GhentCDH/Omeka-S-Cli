@@ -20,7 +20,7 @@ class ListPermissionsCommand extends AbstractSiteCommand
         $permissions = $this->siteApi()->getPermissions($siteRepresentation);
 
         if (empty($permissions)) {
-            $this->warn("Site '{$siteRepresentation->slug()}' has no user permissions.", true);
+            $this->warning("Site '{$siteRepresentation->slug()}' has no user permissions.");
             $this->outputFormatted([], $format);
             return;
         }
@@ -35,7 +35,7 @@ class ListPermissionsCommand extends AbstractSiteCommand
             ];
         }
 
-        $this->info("Found " . count($data) . " permission(s).", true);
+        $this->info("Found " . count($data) . " permission(s).");
         $this->outputFormatted($data, $format);
     }
 }

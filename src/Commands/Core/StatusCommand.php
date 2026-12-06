@@ -45,7 +45,7 @@ class StatusCommand extends AbstractCommand
             if ($needsMigration) {
                 $ret[] = 'needs_migration';
             }
-            $this->echo(implode(',', $ret), true);
+            $this->echo(implode(',', $ret));
         }
         return 0;
     }

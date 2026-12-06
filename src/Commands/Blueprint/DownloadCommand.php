@@ -72,7 +72,7 @@ class DownloadCommand extends AbstractBlueprintCommand
 
         $dryRun = $this->isDryRun();
         if ($dryRun) {
-            $this->warn('Dry run: no changes will be made.', true);
+            $this->warning('Dry run: no changes will be made.');
         }
 
         // ── core phase ──────────────────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ class DownloadCommand extends AbstractBlueprintCommand
             if ($dryRun && $coreWillDownload) {
                 $version = $blueprint->preferredOmekaVersion() ?? 'latest';
                 $from = $blueprint->installSource() !== null ? ' from ' . basename($blueprint->installSource()) : '';
-                $this->note("would download the Omeka S core ({$version}){$from} to {$targetPath}", true);
+                $this->note("would download the Omeka S core ({$version}){$from} to {$targetPath}");
             } else {
                 (new CoreInstaller($this, $this->reporter()))->download($blueprint, $targetPath);
             }
@@ -92,6 +92,6 @@ class DownloadCommand extends AbstractBlueprintCommand
         // ── modules, themes and files ───────────────────────────────────────────────────────
         (new BlueprintApplier($this, $this->reporter(), $dryRun, (bool) $update, $skipPhases))->applyDownloads($blueprint);
 
-        $this->ok($dryRun ? 'Dry run complete.' : 'Blueprint downloaded.', true);
+        $this->success($dryRun ? 'Dry run complete.' : 'Blueprint downloaded.');
     }
 }

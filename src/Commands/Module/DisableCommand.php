@@ -34,7 +34,7 @@ class DisableCommand extends AbstractModuleCommand
             $module = $this->requireModule($moduleId, $ignoreNotFound);
 
             if ($module->getState() === ModuleManager::STATE_NOT_ACTIVE) {
-                $this->warn("Module '{$moduleId}' is already disabled.", true);
+                $this->warning("Module '{$moduleId}' is already disabled.");
                 return;
             }
             if ($this->isDryRun()) {
@@ -43,14 +43,14 @@ class DisableCommand extends AbstractModuleCommand
             }
 
             $moduleApi->disable($module);
-            $this->ok("Module '{$moduleId}' disabled.", true);
+            $this->success("Module '{$moduleId}' disabled.");
         }
 
         if ($all) {
             $modulesToDisable = $this->collectModulesToDisable();
 
             if (!count($modulesToDisable)) {
-                $this->info("No modules to disable.", true);
+                $this->info("No modules to disable.");
                 return;
             }
 
@@ -62,7 +62,7 @@ class DisableCommand extends AbstractModuleCommand
             );
 
             if (!$success) {
-                $this->error("Some modules could not be disabled due to errors.", true);
+                $this->error("Some modules could not be disabled due to errors.");
             }
         }
     }

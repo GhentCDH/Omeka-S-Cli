@@ -48,7 +48,7 @@ trait VocabularyImporterTrait
     protected function importerOptionsOf(VocabularyConfig $config): array
     {
         if ($deprecatedKey = $config->deprecatedSourceKey()) {
-            $this->warn("The '{$deprecatedKey}' key is deprecated; use 'source' instead.", true);
+            $this->warning("The '{$deprecatedKey}' key is deprecated; use 'source' instead.");
         }
 
         return $config->toImporterOptions();
@@ -107,7 +107,7 @@ trait VocabularyImporterTrait
         $existingVocabulary = $this->findExistingVocabulary($namespaceUri);
 
         if ($existingVocabulary) {
-            $this->info("Found existing vocabulary with matching namespace URI.", true);
+            $this->info("Found existing vocabulary with matching namespace URI.");
         }
 
         if ($existingVocabulary && !$update) {
@@ -129,33 +129,30 @@ trait VocabularyImporterTrait
         if ($existingVocabulary && $update) {
             // Get diff between existing and new vocabulary
             try {
-                $this->info("Updating existing vocabulary from {$source} ... ");
-                $diff = $rdfImporter->getDiff($strategy, $namespaceUri, $importerOptions['options']);
-                $rdfImporter->update($existingVocabulary->id(), $diff);
-                $this->info('done', true);
+                $this->info("Updating existing vocabulary from {$source}", work: function () use (
+                    $rdfImporter, $strategy, $namespaceUri, $importerOptions, $existingVocabulary
+                ) {
+                    $diff = $rdfImporter->getDiff($strategy, $namespaceUri, $importerOptions['options']);
+                    $rdfImporter->update($existingVocabulary->id(), $diff);
+                });
             } catch (ValidationException $e) {
-                $this->info('', true);
                 throw new \Exception("Could not update vocabulary (" . $e->getMessage() . ").");
             }
 
-            $this->ok("Successfully updated vocabulary '{$label}'.", true);
+            $this->success("Successfully updated vocabulary '{$label}'.");
         } else {
             // Import new vocabulary
             try {
-                $this->info("Importing vocabulary from {$source} ... ");
-                $response = $rdfImporter->import(
+                $this->info("Importing vocabulary from {$source}", work: fn () => $rdfImporter->import(
                     $importerOptions['strategy'],
                     $importerOptions['vocabulary'],
                     $importerOptions['options']
-                );
-                $vocabulary = $response->getContent();
-                $this->info('done', true);
+                ));
             } catch (\Exception $e) {
-                $this->info('', true);
                 throw new \Exception("Could not import vocabulary ({$e->getMessage()})");
             }
 
-            $this->ok("Successfully created vocabulary '{$label}'.", true);
+            $this->success("Successfully created vocabulary '{$label}'.");
         }
     }
 

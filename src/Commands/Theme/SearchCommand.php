@@ -30,8 +30,7 @@ class SearchCommand extends AbstractThemeCommand
 
         // refresh repositories?
         if ($this->values()['refresh'] ?? false) {
-            $this->info("Refreshing theme repositories...", true);
-            $manager->refreshRepositories();
+            $this->info('Refreshing theme repositories', work: fn () => $manager->refreshRepositories());
         }
 
         $themeResults = $query ? $manager->search($query) : $manager->list();
@@ -40,7 +39,7 @@ class SearchCommand extends AbstractThemeCommand
         // outside an instance there is nothing to constrain against, so list everything
         if (!$includeIncompatible && $this->hasOmekaInstance()) {
             $omekaVersion = $this->getOmekaVersion();
-            $this->debug("Filtering themes compatible with Omeka S {$omekaVersion}", true);
+            $this->debug("Filtering themes compatible with Omeka S {$omekaVersion}");
             $themeResults = array_filter($themeResults, function($themeResult) use ($omekaVersion) {
                 return (bool) AddonVersion::latestCompatible(
                     $themeResult->getItem()->getVersions(),
@@ -52,7 +51,7 @@ class SearchCommand extends AbstractThemeCommand
         $themeList = $this->formatThemeResults($themeResults, $extended);
         if (!$themeList) {
             $message = "No themes found" . ($query ? " for query '{$query}'" : '');
-            $this->warn($message, true);
+            $this->warning($message);
         }
 
         $this->outputFormatted($themeList, $format);

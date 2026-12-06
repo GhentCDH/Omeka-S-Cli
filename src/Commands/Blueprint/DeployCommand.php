@@ -112,7 +112,7 @@ class DeployCommand extends AbstractBlueprintCommand
         $force = (bool) $force;
 
         if ($dryRun) {
-            $this->warn('Dry run: no changes will be made.', true);
+            $this->warning('Dry run: no changes will be made.');
         }
 
         $core = new CoreInstaller($this, $this->reporter());
@@ -183,7 +183,7 @@ class DeployCommand extends AbstractBlueprintCommand
         $this->announceStage(2, $deferPhases);
         $applier->applyConfiguration($blueprint);
         $this->reportSkipped($applier->takeSkipped());
-        $this->ok($dryRun ? 'Dry run complete.' : 'Blueprint deployed.', true);
+        $this->success($dryRun ? 'Dry run complete.' : 'Blueprint deployed.');
     }
 
     /**
@@ -198,9 +198,9 @@ class DeployCommand extends AbstractBlueprintCommand
             return;
         }
         $count = count($skipped);
-        $this->warn("Skipped {$count} " . ($count === 1 ? 'entry' : 'entries') . ' (onError: skip):', true);
+        $this->warning("Skipped {$count} " . ($count === 1 ? 'entry' : 'entries') . ' (onError: skip):');
         foreach ($skipped as $entry) {
-            $this->warn("  - {$entry['kind']} '{$entry['label']}': {$entry['message']}", true);
+            $this->warning("  - {$entry['kind']} '{$entry['label']}': {$entry['message']}");
         }
     }
 
@@ -270,7 +270,7 @@ class DeployCommand extends AbstractBlueprintCommand
     ): void
     {
         if (!array_diff(self::PHASES, $skip, $defer)) {
-            $this->ok('Blueprint deployed.', true);
+            $this->success('Blueprint deployed.');
             return;
         }
         $arguments = ['blueprint:deploy', $source, '--force'];
@@ -292,7 +292,7 @@ class DeployCommand extends AbstractBlueprintCommand
         if ($selfContained) {
             $arguments[] = '--self-contained';
         }
-        $this->debug("{$reason}, continuing in a new process ...", true);
+        $this->debug("{$reason}, continuing in a new process ...");
         $exitCode = $this->runInNewProcess($arguments);
         if ($exitCode !== 0) {
             throw new Exception("Deploying the remaining phases failed (exit code {$exitCode}).");

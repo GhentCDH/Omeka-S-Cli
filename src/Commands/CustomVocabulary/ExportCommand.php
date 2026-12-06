@@ -49,7 +49,7 @@ class ExportCommand extends AbstractCustomVocabularyCommand
             // Write to file
             $exportJson = json_encode($exportContent, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             Path::writeFile($filename, $exportJson.PHP_EOL, "Failed to write custom vocabulary to file '{$filename}'");
-            $this->ok("Custom vocabulary '{$existingVocabulary->label()}' exported to '{$filename}'.", true);
+            $this->success("Custom vocabulary '{$existingVocabulary->label()}' exported to '{$filename}'.");
         }
     }
 }

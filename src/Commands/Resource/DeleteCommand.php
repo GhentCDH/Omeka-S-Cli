@@ -51,10 +51,10 @@ class DeleteCommand extends AbstractResourceCommand
         foreach ($targets as $resource) {
             $title = (string) $resource->displayTitle();
             if ($dryRun) {
-                $this->note("Would delete {$this->type->label()} {$resource->id()} '{$title}'.", true);
+                $this->note("Would delete {$this->type->label()} {$resource->id()} '{$title}'.");
             } else {
                 $api->delete($this->type->value, $resource->id());
-                $this->ok(ucfirst($this->type->label()) . " {$resource->id()} '{$title}' deleted.", true);
+                $this->success(ucfirst($this->type->label()) . " {$resource->id()} '{$title}' deleted.");
             }
             $rows[] = ['id' => $resource->id(), 'title' => $title];
         }
@@ -111,7 +111,7 @@ class DeleteCommand extends AbstractResourceCommand
                 if (!$ignoreNotFound) {
                     throw new InvalidArgumentException($notFound);
                 }
-                $this->warn(rtrim($notFound, '.') . '. Skipped.', true);
+                $this->warning(rtrim($notFound, '.') . '. Skipped.');
             }
         }
         ksort($targets);
@@ -123,7 +123,7 @@ class DeleteCommand extends AbstractResourceCommand
     {
         $targets = $instance->getApi()->search($this->type->value, $this->query($instance))->getContent();
         if ($targets === []) {
-            $this->warn("No {$this->plural()} match the filters. Nothing to do.", true);
+            $this->warning("No {$this->plural()} match the filters. Nothing to do.");
         }
         return $targets;
     }

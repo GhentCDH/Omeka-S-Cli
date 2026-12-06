@@ -41,7 +41,7 @@ class UninstallCommand extends AbstractModuleCommand
             $module = $this->requireModule($moduleId, $ignoreNotFound);
 
             if ($module->getState() === ModuleManager::STATE_NOT_INSTALLED) {
-                $this->warn("Module '{$moduleId}' is already uninstalled.", true);
+                $this->warning("Module '{$moduleId}' is already uninstalled.");
                 return;
             }
 
@@ -51,7 +51,7 @@ class UninstallCommand extends AbstractModuleCommand
             }
 
             $moduleApi->uninstall($module);
-            $this->ok("Module '{$moduleId}' uninstalled.", true);
+            $this->success("Module '{$moduleId}' uninstalled.");
             return;
         }
 
@@ -64,14 +64,14 @@ class UninstallCommand extends AbstractModuleCommand
                     count($skipped),
                     implode(', ', $skipped)
                 );
-                $this->warn($message, true);
+                $this->warning($message);
             }
         }
 
         $modulesToUninstall = $this->collectModulesToUninstall((bool) $all, (bool) $notActive);
 
         if (!count($modulesToUninstall)) {
-            $this->info("No modules to uninstall.", true);
+            $this->info("No modules to uninstall.");
             return;
         }
 
@@ -83,7 +83,7 @@ class UninstallCommand extends AbstractModuleCommand
         );
 
         if (!$success) {
-            $this->error("Some modules could not be uninstalled due to errors.", true);
+            $this->error("Some modules could not be uninstalled due to errors.");
         }
     }
 

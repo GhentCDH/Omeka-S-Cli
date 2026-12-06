@@ -48,8 +48,7 @@ class ValidateCommand extends AbstractBlueprintCommand
         $loader = new BlueprintLoader(null, $root, $selfContained, $validator);
 
         if ($refresh) {
-            $this->info('Refreshing the blueprint schema from the shared repository...', true);
-            $validator->refresh();
+            $this->info('Refreshing the blueprint schema from the shared repository', work: fn () => $validator->refresh());
         }
 
         if ($as !== null) {
@@ -72,7 +71,7 @@ class ValidateCommand extends AbstractBlueprintCommand
 
         $warnings = array_merge($loader->takeWarnings(), $validator->takeWarnings());
         foreach ($warnings as $warning) {
-            $this->warn("  {$warning}", true);
+            $this->warning("  {$warning}");
         }
 
         if ($json) {
@@ -81,15 +80,15 @@ class ValidateCommand extends AbstractBlueprintCommand
 
         if (empty($errors)) {
             if (!$json) {
-                $this->ok("Blueprint '{$source}' is valid.", true);
+                $this->success("Blueprint '{$source}' is valid.");
             }
             return;
         }
 
         if (!$json) {
-            $this->error("Blueprint '{$source}' is invalid:", true);
+            $this->error("Blueprint '{$source}' is invalid:");
             foreach ($errors as $error) {
-                $this->error("  - {$error}", true);
+                $this->error("  - {$error}");
             }
         }
 

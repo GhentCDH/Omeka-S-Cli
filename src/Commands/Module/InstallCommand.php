@@ -32,7 +32,7 @@ class InstallCommand extends AbstractModuleCommand
         if ($moduleId) {
             $module = $this->requireModule($moduleId);
             if (in_array($module->getState(), [ModuleManager::STATE_ACTIVE, ModuleManager::STATE_NOT_ACTIVE], true)) {
-                $this->warn("Module '{$moduleId}' is already installed.", true);
+                $this->warning("Module '{$moduleId}' is already installed.");
                 return;
             }
             // todo: Check module dependencies
@@ -43,14 +43,14 @@ class InstallCommand extends AbstractModuleCommand
 
             $moduleApi->install($module);
             $version = $module->getIni('version');
-            $this->ok("Module '{$moduleId}'" . ($version ? " v{$version}" : '') . " installed.", true);
+            $this->success("Module '{$moduleId}'" . ($version ? " v{$version}" : '') . " installed.");
         }
 
         if ($all) {
             $modulesToInstall = $this->collectModulesToInstall();
 
             if (!count($modulesToInstall)) {
-                $this->info("No modules to install.", true);
+                $this->info("No modules to install.");
                 return;
             }
 
@@ -62,7 +62,7 @@ class InstallCommand extends AbstractModuleCommand
             );
 
             if (!$success) {
-                $this->error("Some modules could not be installed due to errors.", true);
+                $this->error("Some modules could not be installed due to errors.");
             }
         }
     }

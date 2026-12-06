@@ -29,8 +29,7 @@ class SearchCommand extends AbstractCommand
 
         // refresh repositories?
         if ($this->values()['refresh'] ?? false) {
-            $this->info("Refreshing vocabulary repositories...");
-            $manager->refreshRepositories();
+            $this->info('Refreshing vocabulary repositories', work: fn () => $manager->refreshRepositories());
         }
 
         // fetch results
@@ -42,7 +41,7 @@ class SearchCommand extends AbstractCommand
 
         $output = $this->formatVocabularyResults($vocabularyResults, $extended);
         if (!$output) {
-            $this->warn("No vocabularies found for query '{$query}'", true);
+            $this->warning("No vocabularies found for query '{$query}'");
         }
         $this->outputFormatted($output, $format);
     }

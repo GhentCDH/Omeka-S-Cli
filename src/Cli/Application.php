@@ -13,10 +13,13 @@ class Application extends \Ahc\Cli\Application
     private bool $quiet = false;
 
     public function __construct(protected string $name, protected string $version = '0.0.1', ?callable $onExit = null)    {
-        parent::__construct($name, $version);
+        parent::__construct($name, $version, $onExit);
 
         // set error handler
         $this->onException([$this, 'onError']);
+
+        // data on stdout gets colour only when Colors says so (a terminal, --color)
+        $this->io(new Interactor());
 
         // update color schema
         \Ahc\Cli\Output\Color::style('info', [
@@ -30,6 +33,12 @@ class Application extends \Ahc\Cli\Application
         // parse arguments
         $this->debug = in_array('--debug', $argv, true);
         $argv = array_filter($argv, fn($arg) => $arg !== '--debug');
+        // --color counts wherever it is, also after --help (and for the application's own help, which
+        // has no --color option); the command's option handler still refuses an invalid value
+        $colorMode = ColorMode::fromArgv($argv);
+        if ($colorMode !== null) {
+            Colors::setMode($colorMode);
+        }
 
         // handle
         return parent::handle($argv);
@@ -64,7 +73,7 @@ class Application extends \Ahc\Cli\Application
         }
 
         foreach ($warnings as $warning) {
-            $command->warn($warning, true);
+            $command->warning($warning);
         }
     }
 

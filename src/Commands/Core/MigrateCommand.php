@@ -26,19 +26,16 @@ class MigrateCommand extends AbstractCommand
         }
 
         if (!$status->needsMigration()) {
-            $this->info('Database is up to date. No migrations required.', true);
+            $this->info('Database is up to date. No migrations required.');
             return;
         }
 
         // Perform the migration
-        try {
-            $this->info('Database migrations required. Starting upgrade process ... ');
-            $migrationManager->upgrade();
-            $this->info('done');
-        } finally {
-            $this->endLine();
-        }
+        $this->info(
+            'Database migrations required. Starting upgrade process',
+            work: fn () => $migrationManager->upgrade()
+        );
 
-        $this->ok("Database migrated.", true);
+        $this->success("Database migrated.");
     }
 }

@@ -50,11 +50,11 @@ class ExportCommand extends AbstractResourceTemplateCommand
 
         // Extract filename from headers or generate one
         if (!$filename) {
-            $this->echo($exportContent, true);
+            $this->echo($exportContent);
         } else {
             // Write to file
             Path::writeFile($filename, $exportContent.PHP_EOL, "Failed to write resource template to file '{$filename}'");
-            $this->ok("Resource template '{$existingResourceTemplate->label()}' exported to '{$filename}'.", true);
+            $this->success("Resource template '{$existingResourceTemplate->label()}' exported to '{$filename}'.");
         }
     }
 }

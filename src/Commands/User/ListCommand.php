@@ -23,7 +23,7 @@ class ListCommand extends AbstractUserCommand
         $users = $api->search('users', [])->getContent();
 
         if (empty($users)) {
-            $this->warn("No users found.", true);
+            $this->warning("No users found.");
             $this->outputFormatted([], $format);
             return;
         }
@@ -39,7 +39,7 @@ class ListCommand extends AbstractUserCommand
             ];
         }
 
-        $this->info("Found " . count($data) . " user(s).", true);
+        $this->info("Found " . count($data) . " user(s).");
         $this->outputFormatted($data, $format);
     }
 }

@@ -65,7 +65,7 @@ class ImportCommand extends AbstractCustomVocabularyCommand
             if (!$response) {
                 throw new Exception("An error occurred while updating the custom vocabulary '{$currentLabel}'.");
             }
-            $this->ok("Custom vocabulary '{$currentLabel}' updated.", true);
+            $this->success("Custom vocabulary '{$currentLabel}' updated.");
 //            if ($this->getOutputFormat() === 'json') {
 //                $this->outputFormatted([
 //                    'id' => $existingCustomVocabulary->id(),
@@ -78,7 +78,7 @@ class ImportCommand extends AbstractCustomVocabularyCommand
             if (!$response) {
                 throw new Exception("An error occurred while creating the custom vocabulary '{$label}'.");
             }
-            $this->ok("Custom vocabulary '{$label}' created (ID: {$response->id()}).", true);
+            $this->success("Custom vocabulary '{$label}' created (ID: {$response->id()}).");
 //            if ($this->getOutputFormat() === 'json') {
 //                $this->outputFormatted([
 //                    'id' => $response->id(),

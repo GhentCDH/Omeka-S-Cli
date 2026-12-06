@@ -86,7 +86,8 @@ Omeka S found at /var/www/omeka-s
 ```
 
 `--verbosity <level>` sets the level directly; `--quiet` (`-q`) is level 0. Errors are always
-printed, even with `--quiet`:
+printed, even with `--quiet`: the error that stops a command, and the error messages a command prints
+along the way (for example a module that could not be installed during `module:install --all`):
 
 ```bash
 --8<-- "docs/examples/usage.sh:verbosity"
@@ -97,11 +98,19 @@ Module 'Common' already exists in '/var/www/omeka-s/modules/Common'. Use the --f
 ```
 
 Messages (errors, warnings and the rest) go to standard error, data (tables, JSON, CSV, exported files) to standard
-output, so redirecting or piping the output never mixes the two. Messages are coloured, also when written to a file;
-set `NO_COLOR` to turn the colours off:
+output, so redirecting or piping the output never mixes the two.
+
+## Turn colours on or off
+
+In a terminal, colour marks the status of a message: results and a step's `done` in green, warnings in
+yellow, errors and a step that `failed` in red, debug messages dim. Everything else is plain.
+
+Output that does not go to a terminal (a file, a pipe, a CI log) has no colours. `NO_COLOR=1` turns
+them off in a terminal too ([no-color.org](https://no-color.org)). `--color always` keeps them in a
+pipe, for example into `less -R`, and wins over `NO_COLOR`; `--color never` turns them off:
 
 ```bash
---8<-- "docs/examples/usage.sh:no-color"
+--8<-- "docs/examples/usage.sh:color"
 ```
 
 ## Choose an output format

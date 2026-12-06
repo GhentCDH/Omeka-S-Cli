@@ -62,10 +62,10 @@ class DownloadCommand extends AbstractThemeCommand
         $resolved = (new AddonResolver($this->getThemeRepositoryManager(), AddonType::Theme))
             ->resolve($reference, fn() => $this->getOmekaVersion(), (bool) $force);
         foreach ($resolved->warnings as $warning) {
-            $this->warn($warning, true);
+            $this->warning($warning);
         }
         foreach ($resolved->notes as $note) {
-            $this->info($note, true);
+            $this->info($note);
         }
         $themeDirName = $resolved->dirname;
         $downloader = $resolved->downloader;
@@ -87,13 +87,7 @@ class DownloadCommand extends AbstractThemeCommand
         }
 
         // download theme
-        try {
-            $this->info("Download {$downloader->display()} ... ");
-            $tmpDownloadPath = $downloader->download();
-            $this->info("done");
-        } finally {
-            $this->info("", true);
-        }
+        $tmpDownloadPath = $this->info("Download {$downloader->display()}", work: fn () => $downloader->download());
 
         try {
             // Find theme folder
@@ -116,35 +110,27 @@ class DownloadCommand extends AbstractThemeCommand
                 }
 
                 // Backup or remove previous version
-                try {
-                    if ($backup) {
-                        $this->debug("Backup previous version ... ");
-                        $this->backupTheme($themeDestinationPath);
-                    } else {
-                        $this->removeTheme($themeDestinationPath);
-                        $this->debug("Remove previous version ... ");
-                    }
-                    $this->debug("done");
-                } finally {
-                    $this->debug("", true);
+                if ($backup) {
+                    $this->debug('Backup previous version', work: fn () => $this->backupTheme($themeDestinationPath));
+                } else {
+                    $this->debug('Remove previous version', work: fn () => $this->removeTheme($themeDestinationPath));
                 }
             }
 
             // Move to themes directory
-            $this->debug("Move theme to folder $themeDestinationPath ... ");
-            Path::moveFolder($themeSourcePath, $themeDestinationPath);
-            $this->debug("done", true);
+            $this->debug(
+                "Move theme to folder {$themeDestinationPath}",
+                work: fn () => Path::moveFolder($themeSourcePath, $themeDestinationPath)
+            );
 
         } finally {
             if (is_dir($tmpDownloadPath)) {
-                $this->debug("Cleaning up {$tmpDownloadPath} ... ");
-                Path::removeFolder($tmpDownloadPath);
-                $this->debug("done", true);
+                $this->debug("Cleaning up {$tmpDownloadPath}", work: fn () => Path::removeFolder($tmpDownloadPath));
             }
         }
 
         $version = $themeIni->version();
-        $this->ok("Theme '{$themeDirName}'" . ($version ? " v{$version}" : '') . " downloaded.", true);
+        $this->success("Theme '{$themeDirName}'" . ($version ? " v{$version}" : '') . " downloaded.");
     }
 
     private function removeTheme(string $path): void

@@ -54,7 +54,7 @@ class ExportCommand extends AbstractResourceCommand
             $resources = $api->search($this->type->value, $this->query($instance))->getContent();
         }
         if (!$resources) {
-            $this->warn("No {$this->plural()} to export.", true);
+            $this->warning("No {$this->plural()} to export.");
             return;
         }
         if (count($resources) > 1 && $outputDir === null) {
@@ -70,7 +70,7 @@ class ExportCommand extends AbstractResourceCommand
         foreach ($resources as $resource) {
             $result = $exporter->export(json_decode(json_encode($resource), true), $this->type);
             foreach ($result->warnings() as $warning) {
-                $this->warn($warning, true);
+                $this->warning($warning);
             }
             $json = json_encode($result->document(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
             if ($dir !== null) {
@@ -78,13 +78,13 @@ class ExportCommand extends AbstractResourceCommand
                 Path::writeFile("{$dir}/{$resource->id()}" . ($slug === '' ? '' : "-{$slug}") . '.jsonld', $json);
             } elseif ($output !== null) {
                 Path::writeFile(Path::toAbsolutePath($output, $this->getCwd()), $json);
-                $this->ok(ucfirst($this->type->label()) . " {$resource->id()} exported to {$output}.", true);
+                $this->success(ucfirst($this->type->label()) . " {$resource->id()} exported to {$output}.");
             } else {
                 $this->io()->writer()->raw($json);
             }
         }
         if ($dir !== null) {
-            $this->ok(sprintf('Exported %d %s to %s.', count($resources), count($resources) === 1 ? $this->type->label() : $this->plural(), $outputDir), true);
+            $this->success(sprintf('Exported %d %s to %s.', count($resources), count($resources) === 1 ? $this->type->label() : $this->plural(), $outputDir));
         }
     }
 }

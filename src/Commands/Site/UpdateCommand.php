@@ -79,9 +79,9 @@ class UpdateCommand extends AbstractSiteCommand
         }
 
         if (!$data && !$default) {
-            $this->info("Nothing to update for site '{$siteRepresentation->slug()}'.", true);
+            $this->info("Nothing to update for site '{$siteRepresentation->slug()}'.");
             return;
         }
-        $this->ok("Site '{$siteRepresentation->slug()}' updated.", true);
+        $this->success("Site '{$siteRepresentation->slug()}' updated.");
     }
 }

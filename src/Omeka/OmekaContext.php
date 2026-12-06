@@ -89,7 +89,7 @@ class OmekaContext
             throw new Exception("Could not find a valid Omeka S context.");
         }
         $this->path = $path;
-        $this->reporter?->debug("Omeka S found at {$path}", true);
+        $this->reporter?->debug("Omeka S found at {$path}");
 
         return $path;
     }

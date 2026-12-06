@@ -35,7 +35,7 @@ class VersionCommand extends AbstractModuleCommand
         if ($this->values()['json'] ?? false) {
             $this->outputFormatted(['version' => $version], 'json');
         } else {
-            $this->echo($version, true);
+            $this->echo($version);
         }
     }
 }

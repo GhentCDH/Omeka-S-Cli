@@ -63,7 +63,7 @@ class ImportFromRepoCommand extends AbstractCommand
         }
 
         $vocabularyItem = $vocabularyResult->getItem();
-        $this->info("Resolved to vocabulary '{$vocabularyItem->getName()}' (ns: {$vocabularyItem->getNamespaceUri()}, prefix: {$vocabularyItem->getPrefix()})", true);
+        $this->info("Resolved to vocabulary '{$vocabularyItem->getName()}' (ns: {$vocabularyItem->getNamespaceUri()}, prefix: {$vocabularyItem->getPrefix()})");
 
         // Prepare importer configuration (repo URLs are absolute, so no resolution needed)
         $importerConfig = [

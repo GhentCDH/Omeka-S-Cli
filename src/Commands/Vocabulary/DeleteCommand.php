@@ -27,7 +27,7 @@ class DeleteCommand extends AbstractVocabularyCommand
         // Delete vocabulary
         $api->delete('vocabularies', [ 'id' => $vocabularyRepresentation->id() ]);
 
-        $this->ok("Vocabulary '{$vocabularyRepresentation->label()}' deleted.", true);
+        $this->success("Vocabulary '{$vocabularyRepresentation->label()}' deleted.");
     }
 }
 

@@ -32,7 +32,7 @@ class EnableCommand extends AbstractModuleCommand
         if ($moduleId) {
             $module = $this->requireModule($moduleId);
             if ($module->getState() === ModuleManager::STATE_ACTIVE) {
-                $this->warn("Module '{$moduleId}' is already enabled.", true);
+                $this->warning("Module '{$moduleId}' is already enabled.");
                 return;
             }
             if ($this->isDryRun()) {
@@ -42,14 +42,14 @@ class EnableCommand extends AbstractModuleCommand
 
             $moduleApi->enable($module);
             $version = $module->getIni('version');
-            $this->ok("Module '{$moduleId}'" . ($version ? " v{$version}" : '') . " enabled.", true);
+            $this->success("Module '{$moduleId}'" . ($version ? " v{$version}" : '') . " enabled.");
         }
 
         if ($all) {
             $modulesToEnable = $this->collectModulesToEnable();
 
             if (!count($modulesToEnable)) {
-                $this->info("No modules to enable.", true);
+                $this->info("No modules to enable.");
                 return;
             }
 
@@ -61,7 +61,7 @@ class EnableCommand extends AbstractModuleCommand
             );
 
             if (!$success) {
-                $this->error("Some modules could not be enabled due to errors.", true);
+                $this->error("Some modules could not be enabled due to errors.");
             }
         }
     }

@@ -41,12 +41,12 @@ class ExportCommand extends AbstractBlueprintCommand
         $jsonc = $this->render($blueprint, $exporter->unresolvedVocabularies());
 
         if ($output === null) {
-            $this->echo($jsonc, true);
+            $this->echo($jsonc);
             return;
         }
 
         Path::writeFile($output, $jsonc . "\n", "Could not write the blueprint to '{$output}'");
-        $this->ok("Blueprint exported to '{$output}'.", true);
+        $this->success("Blueprint exported to '{$output}'.");
     }
 
     /**

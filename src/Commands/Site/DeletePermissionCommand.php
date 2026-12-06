@@ -30,6 +30,6 @@ class DeletePermissionCommand extends AbstractSiteCommand
 
         $this->siteApi()->removePermission($siteRepresentation, $userRepresentation->id());
 
-        $this->ok("Removed the permission of '{$email}' on site '{$slug}'.", true);
+        $this->success("Removed the permission of '{$email}' on site '{$slug}'.");
     }
 }

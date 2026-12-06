@@ -12,11 +12,15 @@ use OSC\Helper\UrlCredentials;
  * Verbosity tiers: what each message needs to be shown.
  *
  * - quiet:    nothing but errors
- * - outcomes: errors, warnings, outcomes (ok) and structural notes/sections
+ * - outcomes: also warnings, outcomes (success) and structural notes/sections
  * - detail:   also the info detail (why/where: selected versions, download urls, ...)
  * - debug:    also debug output
  *
  * Every message hides the credentials of a URL (UrlCredentials::redact()).
+ *
+ * Colour marks status only: success green, warnings yellow, errors red, a step's result green (done)
+ * or red (failed), debug dim; note and info are plain. The writer's colouriser decides whether colour
+ * is used at all (StreamColor, --color).
  */
 class Reporter
 {
@@ -24,6 +28,9 @@ class Reporter
     public const OUTCOMES = 1;
     public const DETAIL = 2;
     public const DEBUG = 3;
+
+    /** Dim in the terminal's own foreground colour (adhocore's 'comment' is dim white, unreadable on light backgrounds). */
+    private const DIM = ['fg' => 39, 'mod' => 2];
 
     private static ?Writer $stderrWriter = null;
 
@@ -40,7 +47,7 @@ class Reporter
     /** The one stderr writer of this process (no file handle opened per message). */
     public static function stderrWriter(): Writer
     {
-        return self::$stderrWriter ??= new Writer('php://stderr');
+        return self::$stderrWriter ??= new Writer('php://stderr', new StreamColor(STDERR));
     }
 
     /** The current verbosity tier. */
@@ -59,60 +66,51 @@ class Reporter
         return $this->level() >= $level;
     }
 
-    public function debug(string $message, bool $eol = false): void
+    /**
+     * Debug output, only shown with -v. With $work: a step line, see info().
+     *
+     * @param string          $message The message (a step without trailing ellipsis)
+     * @param \Closure|null   $work    The work of a step
+     * @param string|\Closure $done    The text that ends a step line, or Closure(mixed $result): string
+     * @return mixed The result of $work, or null
+     */
+    public function debug(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        if ($this->isVerbose(self::DEBUG)) {
-            $this->writer->info(UrlCredentials::redact($message), $eol);
-        }
+        return $this->message(self::DEBUG, 'dim', $message, $work, $done);
     }
 
-    public function warn(string $message, bool $eol = false): void
+    public function warning(string $message): void
     {
-        if ($this->isVerbose(self::OUTCOMES)) {
-            $this->writer->warn(UrlCredentials::redact($message), $eol);
-        }
+        $this->message(self::OUTCOMES, 'warn', $message);
     }
 
     /**
      * Detail: why/where something happens (selected versions, download urls, ...).
      *
-     * @param string $message The message
-     * @param bool   $eol     Whether to end the line
-     */
-    public function info(string $message, bool $eol = false): void
-    {
-        if ($this->isVerbose(self::DETAIL)) {
-            $this->writer->info(UrlCredentials::redact($message), $eol);
-        }
-    }
-
-    /**
-     * End a progress line started with info($message) (no eol): only when info() printed it, so
-     * --quiet output gets no empty lines.
-     */
-    public function endLine(): void
-    {
-        if ($this->isVerbose(self::DETAIL)) {
-            $this->writer->eol();
-        }
-    }
-
-    /**
-     * A neutral, structural narrative line (e.g. a deploy step), shown at the outcome tier.
+     * With $work it is a step line: "<message> ... " is printed, $work runs, and the line ends with the
+     * done text ('done' unless chosen; a closure gets the result of $work). When $work throws, the
+     * line ends with 'failed' and the exception passes on. When the tier hides the message, $work
+     * still runs.
      *
-     * @param string $message The message
-     * @param bool   $eol     Whether to end the line
+     * @param string          $message The message (a step without trailing ellipsis)
+     * @param \Closure|null   $work    The work of a step
+     * @param string|\Closure $done    The text that ends a step line, or Closure(mixed $result): string
+     * @return mixed The result of $work, or null
      */
-    public function note(string $message, bool $eol = false): void
+    public function info(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        if ($this->isVerbose(self::OUTCOMES)) {
-            $this->writer->write(UrlCredentials::redact($message), $eol);
-        }
+        return $this->message(self::DETAIL, 'plain', $message, $work, $done);
+    }
+
+    /** A neutral, structural narrative line (e.g. a deploy step), shown at the outcome tier. */
+    public function note(string $message): void
+    {
+        $this->message(self::OUTCOMES, 'plain', $message);
     }
 
     /**
      * A section header, shown at the outcome tier: a blank line, the title in bold, and an optional
-     * status (on the same line) and detail (on the next line), both dimmed.
+     * status (on the same line) and detail (on the next line), both dim.
      *
      * @param string      $title  The section title, e.g. 'Modules'
      * @param string|null $detail A subtitle line, e.g. what the section is about to do
@@ -126,17 +124,17 @@ class Reporter
         $this->writer->eol();
         $this->writer->boldCyan($title);
         if ($status !== null && $status !== '') {
-            $this->writer->comment(" — {$status}");
+            $this->write('dim', " — {$status}");
         }
         $this->writer->eol();
         if ($detail !== null && $detail !== '') {
-            $this->writer->comment("  {$detail}", true);
+            $this->write('dim', "  {$detail}", true);
         }
     }
 
     /**
      * A top-level heading above a group of sections, shown at the outcome tier: a blank line, the
-     * title in bold and a dimmed rule underneath.
+     * title in bold and a dim rule underneath.
      *
      * @param string $title The heading, e.g. 'Phase 1/2: Install core, modules and themes'
      */
@@ -147,20 +145,70 @@ class Reporter
         }
         $this->writer->eol();
         $this->writer->bold($title, true);
-        $this->writer->comment(str_repeat('─', mb_strlen($title)), true);
+        $this->write('dim', str_repeat('─', mb_strlen($title)), true);
     }
 
-    public function ok(string $message, bool $eol = false): void
+    /** An outcome, shown at the outcome tier. */
+    public function success(string $message): void
     {
-        if ($this->isVerbose(self::OUTCOMES)) {
-            $this->writer->ok(UrlCredentials::redact($message), $eol);
-        }
+        $this->message(self::OUTCOMES, 'ok', $message);
     }
 
-    public function error(string $message, bool $eol = false): void
+    /** An error message: shown at every tier, also with --quiet. */
+    public function error(string $message): void
     {
-        if ($this->isVerbose(self::OUTCOMES)) {
-            $this->writer->error(UrlCredentials::redact($message), $eol);
+        $this->message(self::QUIET, 'error', $message);
+    }
+
+    /**
+     * Print a message line at $tier in the writer's $style, or run a step (see info()).
+     *
+     * @param int                  $tier  The tier the message needs
+     * @param string               $style How it looks, see paint()
+     * @param \Closure|null        $work  The work of a step
+     * @param string|\Closure      $done  The text that ends a step line
+     */
+    private function message(int $tier, string $style, string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
+    {
+        $isShown = $this->isVerbose($tier);
+        if ($work === null) {
+            if ($isShown) {
+                $this->write($style, UrlCredentials::redact($message), true);
+            }
+            return null;
         }
+
+        if ($isShown) {
+            $this->write($style, UrlCredentials::redact($message) . ' ... ');
+        }
+        try {
+            $result = $work();
+        } catch (\Throwable $e) {
+            if ($isShown) {
+                $this->write('error', 'failed', true);
+            }
+            throw $e;
+        }
+        if ($isShown) {
+            $doneText = $done instanceof \Closure ? $done($result) : $done;
+            $this->write('ok', UrlCredentials::redact($doneText), true);
+        }
+        return $result;
+    }
+
+    /**
+     * Write $text in $style, through the writer's colouriser (which leaves it plain without colour).
+     *
+     * @param string $style 'plain', 'dim', or adhocore's 'ok', 'warn', 'error'
+     */
+    private function write(string $style, string $text, bool $eol = false): void
+    {
+        $colorizer = $this->writer->colorizer();
+        $painted = match ($style) {
+            'plain' => $text,
+            'dim' => $colorizer->line($text, self::DIM),
+            default => $colorizer->{$style}($text),
+        };
+        $this->writer->raw($eol ? $painted . PHP_EOL : $painted);
     }
 }

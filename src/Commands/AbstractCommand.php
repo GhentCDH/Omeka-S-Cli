@@ -8,6 +8,8 @@ use OSC\Omeka\ThemeApi;
 use Ahc\Cli\Application as App;
 use Ahc\Cli\Input\Command;
 use Ahc\Cli\Output\Writer;
+use OSC\Cli\ColorMode;
+use OSC\Cli\Colors;
 use OSC\Cli\Reporter;
 use Exception;
 use OSC\Exceptions\IgnoredNotFoundException;
@@ -95,6 +97,14 @@ abstract class AbstractCommand extends Command
             'Do not contact the module/theme repositories or the Omeka version API (also: ' . Offline::ENV . '=1)',
             'boolval'
         )->on(fn () => Offline::enable());
+        // no '<when>': adhocore makes a '<…>' option mandatory (and without a short flag reads a
+        // placeholder as the long name). The handler gets the raw value (null when it is missing, refused
+        // too); the filter checks it again for the stored value
+        $this->option(
+            '--color',
+            'When to use colours: auto (default: when writing to a terminal, unless NO_COLOR is set), always or never',
+            fn ($value) => ColorMode::fromOption($value)->value
+        )->on(fn ($value) => Colors::setMode(ColorMode::fromOption($value)));
 
         return $this;
     }
@@ -154,7 +164,7 @@ abstract class AbstractCommand extends Command
         }
 
         // verbosity-aware, so --quiet/--json silence the note
-        $this->warn(rtrim($notFound->getMessage(), '.') . '. Nothing to do.', true);
+        $this->warning(rtrim($notFound->getMessage(), '.') . '. Nothing to do.');
 
         // stop the command cleanly; Application::onError() maps this to exit 0 without output
         throw new IgnoredNotFoundException();
@@ -194,8 +204,8 @@ abstract class AbstractCommand extends Command
      */
     public function reportDryRun(string $message): void
     {
-        $this->warn('Dry run, no changes are made.', true);
-        $this->note($message, true);
+        $this->warning('Dry run, no changes are made.');
+        $this->note($message);
     }
 
     public function getOutputFormat($defaultFormat = null) {
@@ -242,36 +252,33 @@ abstract class AbstractCommand extends Command
     }
 
     // messages: see Reporter
-    public function debug(string $message, bool $eol = false): void
+    /** Debug output (with $work: a step line, see Reporter::info()). Returns the result of $work. */
+    public function debug(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        $this->reporter()->debug($message, $eol);
+        return $this->reporter()->debug($message, $work, $done);
     }
 
-    public function warn(string $message, bool $eol = false): void
+    public function warning(string $message): void
     {
-        $this->reporter()->warn($message, $eol);
+        $this->reporter()->warning($message);
     }
 
-    public function info(string $message, bool $eol = false): void
+    /** Detail (with $work: a step line, see Reporter::info()). Returns the result of $work. */
+    public function info(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        $this->reporter()->info($message, $eol);
+        return $this->reporter()->info($message, $work, $done);
     }
 
-    public function endLine(): void
+    public function note(string $message): void
     {
-        $this->reporter()->endLine();
-    }
-
-    public function note(string $message, bool $eol = false): void
-    {
-        $this->reporter()->note($message, $eol);
+        $this->reporter()->note($message);
     }
 
     /** In offline mode, say once why the latest version columns of an add-on status are empty. */
     protected function noteOfflineLatestVersions(): void
     {
         if (Offline::isEnabled()) {
-            $this->note('Offline: latest versions not checked.', true);
+            $this->note('Offline: latest versions not checked.');
         }
     }
 
@@ -285,22 +292,20 @@ abstract class AbstractCommand extends Command
         $this->reporter()->heading($title);
     }
 
-    public function ok(string $message, bool $eol = false): void
+    public function success(string $message): void
     {
-        $this->reporter()->ok($message, $eol);
+        $this->reporter()->success($message);
     }
 
-    public function error(string $message, bool $eol = false): void
+    public function error(string $message): void
     {
-        $this->reporter()->error($message, $eol);
+        $this->reporter()->error($message);
     }
 
-    public function echo(string $message, bool $eol = false): void
+    /** A line of data on stdout (a version, a document), never silenced: the data twin of note(). */
+    public function echo(string $text): void
     {
-        $this->io()->writer()->raw($message);
-        if ($eol) {
-            $this->io()->eol();
-        }
+        $this->io()->writer()->raw($text . PHP_EOL);
     }
 
     public function beQuiet(): void {
@@ -501,13 +506,17 @@ abstract class AbstractCommand extends Command
         if (in_array('--debug', $_SERVER['argv'] ?? [], true)) {
             $arguments[] = '--debug';
         }
+        // an Auto child decides for itself, on the same (inherited) streams
+        if (Colors::mode() !== ColorMode::Auto) {
+            $arguments = [...$arguments, '--color', Colors::mode()->value];
+        }
 
         $command = implode(' ', array_map(
             'escapeshellarg',
             [PHP_BINARY, $entryPoint, ...$arguments]
         ));
 
-        $this->debug("Running in a new process: {$command}", true);
+        $this->debug("Running in a new process: {$command}");
 
         $exitCode = 0;
         passthru($command, $exitCode);

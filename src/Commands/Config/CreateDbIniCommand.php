@@ -36,7 +36,7 @@ class CreateDbIniCommand extends AbstractCommand
         $config = $this->generateDatabaseConfig($host, $port, $username, $password, $dbname);
         Path::writeFile($outputPath, $config, "Could not write the database configuration file '{$outputPath}'");
 
-        $this->ok("Omeka S database configuration written to {$outputPath}.", true);
+        $this->success("Omeka S database configuration written to {$outputPath}.");
         return 0;
     }
 

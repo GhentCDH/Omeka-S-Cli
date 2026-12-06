@@ -141,11 +141,11 @@ class ImportCommand extends AbstractResourceCommand
             return;
         }
         foreach ($result->warnings() as $warning) {
-            $this->warn($warning, true);
+            $this->warning($warning);
         }
         $name = ucfirst($this->type->label()) . " '" . ($result->title() ?? $entry->title() ?? basename((string) $entry->source())) . "'";
         match ($result->status()) {
-            ImportResult::CREATED => $this->ok("{$name} created (id {$result->id()}).", true),
+            ImportResult::CREATED => $this->success("{$name} created (id {$result->id()})."),
             ImportResult::WOULD_CREATE => $this->reportDryRun("would create {$name}"),
             ImportResult::EXISTS => throw new WarningException("{$name} already exists (id {$result->id()}); skipped."),
             ImportResult::AMBIGUOUS => throw new WarningException("{$name} matches {$result->count()} existing {$this->plural()}; skipped."),

@@ -67,6 +67,6 @@ class CreateApiKeyCommand extends AbstractUserCommand
         $format = $this->getOutputFormat('table');
         $this->outputFormatted($format == "table" ? [ $keyData ] : $keyData, $format);
 
-        $this->ok("API key '{$label}' created for user '{$userEntity->getEmail()}'.", true);
+        $this->success("API key '{$label}' created for user '{$userEntity->getEmail()}'.");
     }
 }

@@ -20,7 +20,7 @@ class ListCommand extends AbstractSiteCommand
         // get sites
         $sites = $siteApi->getSites();
         if (empty($sites)) {
-            $this->warn("No sites found.", true);
+            $this->warning("No sites found.");
             $this->outputFormatted([], $format);
             return;
         }
@@ -35,7 +35,7 @@ class ListCommand extends AbstractSiteCommand
         }
 
         // output
-        $this->info("Found " . count($data) . " site(s).", true);
+        $this->info("Found " . count($data) . " site(s).");
         $this->outputFormatted($data, $format);
     }
 }
