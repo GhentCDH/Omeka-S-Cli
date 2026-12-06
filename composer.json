@@ -26,6 +26,7 @@
         "composer/semver": "^3.4",
         "fakerphp/faker": "^1.23",
         "league/uri": "^7.8",
+        "omeka-s-contrib/omeka-s-cli-extension": "dev-main@dev",
         "opis/json-schema": "^2.4",
         "otar/jsonc": "^2.0"
     },
@@ -97,5 +98,10 @@
             "bin-links": true,
             "forward-command": true
         }
-    }
+    },
+    "repositories": [{
+        "name": "omeka-s-cli-extension",
+        "type": "vcs",
+        "url": "https://github.com/omeka-s-contrib/omeka-s-cli-extension"
+    }]
 }

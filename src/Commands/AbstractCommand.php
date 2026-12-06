@@ -10,7 +10,9 @@ use Ahc\Cli\Input\Command;
 use Ahc\Cli\Output\Writer;
 use OSC\Cli\ColorMode;
 use OSC\Cli\Colors;
+use OSC\Cli\Output;
 use OSC\Cli\Reporter;
+use OSC\Extension\OutputFormat;
 use Exception;
 use OSC\Exceptions\IgnoredNotFoundException;
 use OSC\Helper\Offline;
@@ -305,7 +307,7 @@ abstract class AbstractCommand extends Command
     /** A line of data on stdout (a version, a document), never silenced: the data twin of note(). */
     public function echo(string $text): void
     {
-        $this->io()->writer()->raw($text . PHP_EOL);
+        $this->output()->raw($text . PHP_EOL);
     }
 
     public function beQuiet(): void {
@@ -354,60 +356,59 @@ abstract class AbstractCommand extends Command
         return $this->getOmekaPath();
     }
 
-    public function outputFormatted($object, $format='json', $return_value = false): ?string
+    /**
+     * Offer data formats: each adds its flag (-j --json, -t --table, -c --csv), in the order given.
+     */
+    public function outputFormats(OutputFormat ...$formats): static
     {
-        if($return_value)
-            ob_start();
-        switch($format){
-            case 'raw':
-                $this->io()->writer()->raw($object);
-                break;
-            case 'table':
-                if(is_array($object)) {
-                    $data = $this->prepareOutputData($object);
-                    $this->io()->table($data); break;
-                }
-            case 'print_r': $this->io()->writer()->raw(print_r($object, true)); break;
-            case 'var_export': $this->io()->writer()->raw(var_export($object, true)); break;
-            case 'csv':
-                if(is_array($object) && count($object) > 0 && is_array($object[0])) {
-                    $data = $this->prepareOutputData($object);
-                    $fp = fopen('php://output', 'w');
-                    fputcsv($fp, array_keys($data[0]));
-                    foreach ($data as $line) {
-                        fputcsv($fp, $line);
-                    }
-                    fclose($fp);
-                }
-                break;
-            case 'json':
-            default:
-                if(is_object($object))
-                    $object = (array)$object;
-                $this->io()->writer()->raw(json_encode($object, JSON_PRETTY_PRINT));
-                $this->io()->eol();
-                break;
+        foreach ($formats as $format) {
+            match ($format) {
+                OutputFormat::Json => $this->option('-j --json', 'Output json', 'boolval', false),
+                OutputFormat::Table => $this->option('-t --table', 'Output text table', 'boolval', false),
+                OutputFormat::Csv => $this->option('-c --csv', 'Output csv', 'boolval', false),
+            };
         }
-        if($return_value)
-            return ob_get_clean();
-
-        return null;
+        return $this;
     }
 
-    // prepare output data
-    // - convert all booleans to 'yes' or 'no'
-    // - convert all null values to 'unknown
-    private function prepareOutputData($data) {
-        if (is_array($data)) {
-            return array_map([$this, 'prepareOutputData'], $data);
+    /** The format the user chose (the first given of -j, -t, -c), else $default. */
+    public function outputFormat(?OutputFormat $default = null): ?OutputFormat
+    {
+        $values = $this->values();
+        foreach (OutputFormat::cases() as $format) {
+            if ($values[$format->value] ?? false) {
+                return $format;
+            }
         }
-        if (is_bool($data)) {
-            return $data ? 'yes' : 'no';
+        return $default;
+    }
+
+    /**
+     * Print data in the format the user chose, else $default (see Output::formatted()).
+     *
+     * A string format ('json', 'table', 'csv'; null for JSON) is printed as is, whatever the user chose:
+     * the callers that still pass one chose it with getOutputFormat() already.
+     */
+    public function outputFormatted(mixed $data, OutputFormat|string|null $default = OutputFormat::Json): void
+    {
+        if ($default instanceof OutputFormat) {
+            $this->output()->formatted($data, $default);
+            return;
         }
-        if (is_null($data)) {
-            return 'unknown';
-        }
-        return $data;
+        $output = $this->output();
+        $output->raw($output->render($data, OutputFormat::from($default ?? OutputFormat::Json->value)));
+    }
+
+    /** Data output (stdout), in the format the user chose. */
+    protected function output(): Output
+    {
+        return new Output($this->dataWriter(), fn (): ?OutputFormat => $this->outputFormat());
+    }
+
+    /** Where data goes (stdout); tests override it. */
+    protected function dataWriter(): Writer
+    {
+        return $this->io()->writer();
     }
 
     /**
