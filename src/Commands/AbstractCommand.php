@@ -52,6 +52,8 @@ abstract class AbstractCommand extends Command
     private ?ThemeApi $themeApi = null;
     private ?SiteApi $siteApi = null;
     private ?string $omekaContextBasePath = null;
+    /** @var OutputFormat[] The formats outputFormats() offered */
+    private array $offeredFormats = [];
 
     public function __construct(string $_name, string $_desc = '', bool $_allowUnknown = false, ?App $_app = null)
     {
@@ -327,6 +329,7 @@ abstract class AbstractCommand extends Command
     public function outputFormats(OutputFormat ...$formats): static
     {
         foreach ($formats as $format) {
+            $this->offeredFormats[] = $format;
             match ($format) {
                 OutputFormat::Json => $this->option('-j --json', 'Output json', 'boolval', false),
                 OutputFormat::Table => $this->option('-t --table', 'Output text table', 'boolval', false),
@@ -336,12 +339,15 @@ abstract class AbstractCommand extends Command
         return $this;
     }
 
-    /** The format the user chose (the first given of -j, -t, -c), else $default. */
+    /**
+     * The offered format the user chose, else $default. With several flags, json wins over table over csv.
+     * Only offered formats count: an argument or option named like another format is not a format.
+     */
     public function outputFormat(?OutputFormat $default = null): ?OutputFormat
     {
         $values = $this->values();
         foreach (OutputFormat::cases() as $format) {
-            if ($values[$format->value] ?? false) {
+            if (in_array($format, $this->offeredFormats, true) && ($values[$format->value] ?? false)) {
                 return $format;
             }
         }

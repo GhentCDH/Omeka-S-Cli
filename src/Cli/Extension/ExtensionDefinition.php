@@ -13,10 +13,8 @@ final class ExtensionDefinition implements Definition
 {
     private ?string $name = null;
     private string $description = '';
-    /** @var list<array{string, string, mixed}> */
-    private array $arguments = [];
-    /** @var list<array{string, string, ?callable, mixed}> */
-    private array $options = [];
+    /** @var list<array{kind: 'argument'|'option', spec: string, description: string, filter: ?callable, default: mixed}> */
+    private array $parameters = [];
     /** @var string[] */
     private array $usages = [];
     /** @var OutputFormat[] */
@@ -36,13 +34,13 @@ final class ExtensionDefinition implements Definition
 
     public function argument(string $spec, string $description = '', mixed $default = null): static
     {
-        $this->arguments[] = [$spec, $description, $default];
+        $this->parameters[] = ['kind' => 'argument', 'spec' => $spec, 'description' => $description, 'filter' => null, 'default' => $default];
         return $this;
     }
 
     public function option(string $spec, string $description = '', ?callable $filter = null, mixed $default = null): static
     {
-        $this->options[] = [$spec, $description, $filter, $default];
+        $this->parameters[] = ['kind' => 'option', 'spec' => $spec, 'description' => $description, 'filter' => $filter, 'default' => $default];
         return $this;
     }
 
@@ -68,16 +66,14 @@ final class ExtensionDefinition implements Definition
         return $this->description;
     }
 
-    /** @return list<array{string, string, mixed}> [raw, description, default] */
-    public function declaredArguments(): array
+    /**
+     * The arguments and options, in declaration order (an argument has no filter).
+     *
+     * @return list<array{kind: 'argument'|'option', spec: string, description: string, filter: ?callable, default: mixed}>
+     */
+    public function declaredParameters(): array
     {
-        return $this->arguments;
-    }
-
-    /** @return list<array{string, string, ?callable, mixed}> [raw, description, filter, default] */
-    public function declaredOptions(): array
-    {
-        return $this->options;
+        return $this->parameters;
     }
 
     /** @return string[] */

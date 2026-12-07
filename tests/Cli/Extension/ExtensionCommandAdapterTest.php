@@ -257,6 +257,86 @@ class ExtensionCommandAdapterTest extends TestCase
             ->outputFormats(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv)->argument("[{$name}]")));
     }
 
+    /** A format the command does not offer is not chosen by an argument or option of that name. */
+    public function testAnOwnTableOrCsvValueIsNotAFormat(): void
+    {
+        $chosen = null;
+        $extension = new FakeExtension(
+            fn (Definition $d) => $d->name('db:dump')->outputFormats(OutputFormat::Json)
+                ->argument('[csv]')->option('--table <name>'),
+            function (Input $i, Context $c) use (&$chosen) {
+                $chosen = $c->output()->format(OutputFormat::Json);
+                return 0;
+            }
+        );
+        $input = $this->runWith($extension, ['out.csv', '--table', 'items'])->input;
+        $this->assertSame(OutputFormat::Json, $chosen);
+        $this->assertSame(['csv' => 'out.csv', 'table' => 'items'], $input->values());
+    }
+
+    /** A filter returning a bool must not stop the option from taking its value. */
+    public function testAFilterReturningABoolStillTakesTheValue(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:list')->argument('[file]')
+            ->option('--enabled <yn>', filter: fn ($value) => $value === 'yes');
+        $input = $this->runWith(new FakeExtension($configure), ['--enabled', 'no', 'f.txt'])->input;
+        $this->assertSame(['file' => 'f.txt', 'enabled' => false], $input->values());
+        $input = $this->runWith(new FakeExtension($configure), ['--enabled', 'yes', 'f.txt'])->input;
+        $this->assertSame(['file' => 'f.txt', 'enabled' => true], $input->values());
+    }
+
+    public function testADefaultIsNeitherFilteredNorRefused(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:list')
+            ->option('--mode <m>', default: true)->option('--level <n>', filter: 'intval', default: 'low');
+        $input = $this->runWith(new FakeExtension($configure), [])->input;
+        $this->assertSame(['mode' => true, 'level' => 'low'], $input->values());
+    }
+
+    public function testAnOptionalValueGivenBareIsNotFiltered(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:list')->option('--since [date]', filter: 'strtoupper');
+        $this->assertTrue($this->runWith(new FakeExtension($configure), ['--since'])->input->value('since'));
+        $this->assertSame('ABC', $this->runWith(new FakeExtension($configure), ['--since', 'abc'])->input->value('since'));
+    }
+
+    public function testTheDefaultShowsInHelp(): void
+    {
+        $adapter = $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')
+            ->option('--level <n>', 'The level', 'intval', 3)));
+        $this->assertSame('<n> The level [default: 3]', $adapter->allOptions()['level']->desc(true));
+    }
+
+    public function testASwitchIsTrueWhenGivenWhateverFollows(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:list')->argument('[file]')->option('-f --force');
+        $input = $this->runWith(new FakeExtension($configure), ['--force', '0'])->input;
+        $this->assertSame(['file' => '0', 'force' => true], $input->values());
+    }
+
+    public function testAnOptionWithoutAFlagIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(FakeExtension::class . ": option 'level <n>' has no flag.");
+        $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')->option('level <n>')));
+    }
+
+    public function testTheValuesFollowTheDeclarationOrder(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:list')->option('-f --force')->argument('[file]')->option('--level <n>');
+        $input = $this->runWith(new FakeExtension($configure), ['a.txt'])->input;
+        $this->assertSame(['force', 'file', 'level'], array_keys($input->values()));
+    }
+
+    public function testHelpShowsWhatAnOptionTakes(): void
+    {
+        $adapter = $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')
+            ->option('-l --level <n>', 'The level')->option('--since [date]')->option('-f --force', 'Force it')));
+        $this->assertSame('<n> The level', $adapter->allOptions()['level']->desc());
+        $this->assertSame('[date]', $adapter->allOptions()['since']->desc());
+        $this->assertSame('Force it', $adapter->allOptions()['force']->desc());
+    }
+
     public function testTheFormatFlagsReachTheOutput(): void
     {
         $extension = new FakeExtension(
@@ -320,6 +400,7 @@ class ExtensionCommandAdapterTest extends TestCase
             'global short' => ['-b --bucket <b>', '-b', false],
             'global quiet' => ['-q --quick', '-q', false],
             'debug' => ['--debug', '--debug', false],
+            'skip extensions' => ['--skip-extensions', '--skip-extensions', false],
             'format flag' => ['-j --jobs', '-j', true],
             'own option' => ['-l --limit <n>', '-l', false],
         ];

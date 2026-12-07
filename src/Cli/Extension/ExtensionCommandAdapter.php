@@ -13,21 +13,24 @@ use OSC\Extension\Command;
  *
  * Option syntax (the contract's meaning, translated for adhocore, which gets the flags only):
  * - '-f --force' is a switch: true when given, false when not, and never takes the next argument
- *   (a bool filter; a filter or default the extension gives is not used).
+ *   (a filter returning true; a filter or default the extension gives is not used).
  * - '--level <n>' takes a value when given; left out, it is its default (adhocore would make it mandatory);
  *   given without a value, it is refused when the command runs.
  * - '--level [n]' takes an optional value: true when given without one.
+ * - A value option reaches adhocore without its filter and default: the parser takes the next word only
+ *   while the value isn't a bool or null, so a filter returning one would leave the value behind.
+ *   execute() applies them: the filter to a given value, the default when the option is left out.
  * - An option takes one value: '<n...>' is refused (only an argument can repeat).
  */
 class ExtensionCommandAdapter extends AbstractCommand
 {
     /** Flags an extension option may not use besides the registered ones. */
-    private const RESERVED_FLAGS = ['--debug'];
+    private const RESERVED_FLAGS = ['--debug', '--skip-extensions'];
 
     /** @var string[] The extension's argument and option names (camelCase), in declaration order */
     private array $declaredNames = [];
 
-    /** @var array<string, string> name => long flag, for the '<n>' options */
+    /** @var array<string, array{flag: string, needsValue: bool, filter: ?callable, default: mixed}> name => value option */
     private array $valueOptions = [];
 
     public function __construct(private readonly Command $extension)
@@ -43,16 +46,16 @@ class ExtensionCommandAdapter extends AbstractCommand
         try {
             parent::__construct($name, $definition->declaredDescription());
             $this->outputFormats(...$definition->declaredFormats());
-            foreach ($definition->declaredArguments() as [$raw, $description, $default]) {
-                $this->argument($raw, $description, $default);
-                $this->declaredNames[] = array_key_last($this->allArguments());
-            }
         } catch (AdhocoreException $e) {
             throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
         }
 
-        foreach ($definition->declaredOptions() as [$raw, $description, $filter, $default]) {
-            $this->replayOption($raw, $description, $filter, $default);
+        foreach ($definition->declaredParameters() as $parameter) {
+            if ($parameter['kind'] === 'argument') {
+                $this->replayArgument($parameter['spec'], $parameter['description'], $parameter['default']);
+            } else {
+                $this->replayOption($parameter['spec'], $parameter['description'], $parameter['filter'], $parameter['default']);
+            }
         }
 
         if ($usages = $definition->declaredUsages()) {
@@ -63,10 +66,8 @@ class ExtensionCommandAdapter extends AbstractCommand
     public function execute(): int
     {
         $values = $this->values();
-        foreach ($this->valueOptions as $name => $flag) {
-            if (($values[$name] ?? null) === true) {
-                throw new \InvalidArgumentException("Option '{$flag}' needs a value.");
-            }
+        foreach ($this->valueOptions as $name => $option) {
+            $values[$name] = $this->valueOf($option, $values[$name] ?? null);
         }
         $own = [];
         foreach ($this->declaredNames as $name) {
@@ -82,12 +83,45 @@ class ExtensionCommandAdapter extends AbstractCommand
         return $this->extension->execute(new ExtensionInput($own, $this->declaredNames), $context);
     }
 
+    /**
+     * @param array{flag: string, needsValue: bool, filter: ?callable, default: mixed} $option
+     * @param string|bool|null $parsed adhocore's value: null left out, true given bare, else the given value
+     */
+    private function valueOf(array $option, mixed $parsed): mixed
+    {
+        if ($parsed === null) {
+            return $option['default'];
+        }
+        if ($parsed === true) {
+            if ($option['needsValue']) {
+                throw new \InvalidArgumentException("Option '{$option['flag']}' needs a value.");
+            }
+            return true;
+        }
+        return $option['filter'] ? ($option['filter'])($parsed) : $parsed;
+    }
+
+    private function replayArgument(string $raw, string $description, mixed $default): void
+    {
+        try {
+            $this->argument($raw, $description, $default);
+        } catch (AdhocoreException $e) {
+            $class = $this->extension::class;
+            throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
+        }
+        $this->declaredNames[] = array_key_last($this->allArguments());
+    }
+
     private function replayOption(string $raw, string $description, ?callable $filter, mixed $default): void
     {
         $class = $this->extension::class;
         // adhocore reads the second word as the long flag, and '<n>' would make the option mandatory:
         // it gets the flags only, and the value rules are ours (see the class comment)
-        $flags = implode(' ', array_filter(preg_split('/[\s,|]+/', trim($raw)), fn ($word) => str_starts_with($word, '-')));
+        $words = preg_split('/[\s,|]+/', trim($raw));
+        $flags = implode(' ', array_filter($words, fn ($word) => str_starts_with($word, '-')));
+        if ($flags === '') {
+            throw new \InvalidArgumentException("{$class}: option '{$raw}' has no flag.");
+        }
         $option = new ExtensionOption($flags);
         if (str_contains($raw, '...')) {
             $repeating = '[' . ltrim($option->long(), '-') . '...]';
@@ -101,14 +135,22 @@ class ExtensionCommandAdapter extends AbstractCommand
 
         $takesValue = str_contains($raw, '<') || str_contains($raw, '[');
         try {
+            // help shows no value after the flags: the placeholder leads the description instead
+            $placeholder = implode(' ', array_filter($words, fn ($word) => !str_starts_with($word, '-')));
             $this->register($takesValue
-                ? new ExtensionOption($flags, $description, $default, $filter)
-                : new ExtensionOption($flags, $description, false, 'boolval'));
+                ? (new ExtensionOption($flags, trim("{$placeholder} {$description}")))->shownDefault($default)
+                // the switch is true when given; a bool keeps the parser from taking the next word
+                : new ExtensionOption($flags, $description, false, fn () => true));
         } catch (AdhocoreException $e) {
             throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
         }
-        if (str_contains($raw, '<')) {
-            $this->valueOptions[$option->attributeName()] = $option->long();
+        if ($takesValue) {
+            $this->valueOptions[$option->attributeName()] = [
+                'flag' => $option->long(),
+                'needsValue' => str_contains($raw, '<'),
+                'filter' => $filter,
+                'default' => $default,
+            ];
         }
         $this->declaredNames[] = $option->attributeName();
     }
