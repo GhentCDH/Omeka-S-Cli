@@ -40,10 +40,11 @@ BIN="bin/omeka-s-cli"
 [[ $USE_PHAR -eq 1 ]] && BIN="bin/omeka-s-cli.phar"
 
 # shellcheck disable=SC2089
-CLI="docker exec -u 1000:1000 omeka-s-cli-app-1 php /app/omeka-s-cli/$BIN"
+PHP="docker exec -u 1000:1000 omeka-s-cli-app-1 php"
 if [[ -f /app/omeka-s-cli/$BIN ]]; then
-    CLI="php /app/omeka-s-cli/$BIN"
+    PHP="php"
 fi
+CLI="$PHP /app/omeka-s-cli/$BIN"
 
 # ── colors ───────────────────────────────────────────────────────────────────
 
@@ -219,6 +220,12 @@ if [[ $SECTION_SKIP -eq 0 && $FAIL -gt 0 ]]; then
     echo -e "  ${RED}Setup failed${NC}: the other sections need the installed instance; stopping."
     summary || true
     exit 1
+fi
+
+# the shipped PHAR must not prefix the extension contracts (not needed by the other sections)
+if [[ $USE_PHAR -eq 1 ]]; then
+    assert_success "the PHAR keeps the extension contracts unprefixed" \
+        $PHP /app/omeka-s-cli/tests/phar-extension-check.php /app/omeka-s-cli/bin/omeka-s-cli.phar
 fi
 
 # ── core ─────────────────────────────────────────────────────────────────────

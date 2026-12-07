@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8d82a2f09a206e71a8e81a02086be0e6",
+    "content-hash": "67192ca7733eb8f8437682e632125432",
     "packages": [
         {
             "name": "adhocore/cli",
@@ -403,26 +403,25 @@
         },
         {
             "name": "omeka-s-contrib/omeka-s-cli-extension",
-            "version": "dev-main",
+            "version": "v0.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/omeka-s-contrib/omeka-s-cli-extension.git",
-                "reference": "1502b249df01db871108faf6dde1767f2ca9e42e"
+                "reference": "301691bccc300285fa5241a2db92ee63cf6e317c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/omeka-s-contrib/omeka-s-cli-extension/zipball/1502b249df01db871108faf6dde1767f2ca9e42e",
-                "reference": "1502b249df01db871108faf6dde1767f2ca9e42e",
+                "url": "https://api.github.com/repos/omeka-s-contrib/omeka-s-cli-extension/zipball/301691bccc300285fa5241a2db92ee63cf6e317c",
+                "reference": "301691bccc300285fa5241a2db92ee63cf6e317c",
                 "shasum": ""
             },
             "require": {
-                "php": "^8.1"
+                "php": "^8.2"
             },
             "suggest": {
                 "laminas/laminas-servicemanager": "The service manager type in OSC\\Extension\\Omeka (provided by Omeka S)",
                 "omeka/omeka-s": "The API manager type in OSC\\Extension\\Omeka (provided by Omeka S)"
             },
-            "default-branch": true,
             "type": "library",
             "autoload": {
                 "psr-4": {
@@ -432,6 +431,12 @@
             "license": [
                 "MIT"
             ],
+            "authors": [
+                {
+                    "name": "Frederic Lamsens",
+                    "role": "Developer"
+                }
+            ],
             "description": "Interfaces for omeka-s-cli extension commands: commands an Omeka S module adds to omeka-s-cli",
             "homepage": "https://github.com/omeka-s-contrib/omeka-s-cli-extension",
             "keywords": [
@@ -440,10 +445,10 @@
                 "omeka-s-cli"
             ],
             "support": {
-                "source": "https://github.com/omeka-s-contrib/omeka-s-cli-extension/tree/main",
-                "issues": "https://github.com/omeka-s-contrib/omeka-s-cli-extension/issues"
+                "issues": "https://github.com/omeka-s-contrib/omeka-s-cli-extension/issues",
+                "source": "https://github.com/omeka-s-contrib/omeka-s-cli-extension"
             },
-            "time": "2026-12-06T14:30:04+00:00"
+            "time": "2026-12-07T13:03:25+00:00"
         },
         {
             "name": "opis/json-schema",
@@ -8330,9 +8335,7 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {
-        "omeka-s-contrib/omeka-s-cli-extension": 20
-    },
+    "stability-flags": {},
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
