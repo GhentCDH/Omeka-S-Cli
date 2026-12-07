@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "aa5a6a802bd9a74ecea70f8afc992ed6",
+    "content-hash": "3853dde0a91e8ee13e15518e0a5764a1",
     "packages": [
         {
             "name": "adhocore/cli",
@@ -428,6 +428,7 @@
                     "OSC\\Extension\\": "src/"
                 }
             },
+            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
             ],

@@ -98,10 +98,5 @@
             "bin-links": true,
             "forward-command": true
         }
-    },
-    "repositories": [{
-        "name": "omeka-s-cli-extension",
-        "type": "vcs",
-        "url": "https://github.com/omeka-s-contrib/omeka-s-cli-extension"
-    }]
+    }
 }
