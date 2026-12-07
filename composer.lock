@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "67192ca7733eb8f8437682e632125432",
+    "content-hash": "aa5a6a802bd9a74ecea70f8afc992ed6",
     "packages": [
         {
             "name": "adhocore/cli",
@@ -8339,7 +8339,7 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.1",
+        "php": "^8.2",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
         "ext-zip": "*"

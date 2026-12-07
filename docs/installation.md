@@ -5,7 +5,7 @@ command. Install it on the server that hosts Omeka S.
 
 ## Requirements
 
-- PHP 8.1 or newer, command line version, with the `pdo_mysql` and `zip` extensions
+- PHP 8.2 or newer, command line version, with the `pdo_mysql` and `zip` extensions
 - Omeka S 4 or newer (or none yet: omeka-s-cli can [download and install it](commands/core.md))
 - `git`, only to download modules or themes from a git repository
 - the `curl` extension is recommended; without it PHP's HTTP stream wrapper is used, which needs
