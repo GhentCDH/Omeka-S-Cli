@@ -1,18 +1,19 @@
 <?php
 namespace OSC\Commands\CustomVocabulary;
 
+use OSC\Extension\OutputFormat;
+
 class ListCommand extends AbstractCustomVocabularyCommand
 {
     public function __construct()
     {
         parent::__construct('custom-vocabulary:list', 'List available custom vocabularies');
-        $this->optionJson();
-        $this->optionCSV();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Csv);
     }
 
     public function execute(): void
     {
-        $format = $this->getOutputFormat('table');
+        $format = $this->outputFormat(OutputFormat::Table);
 
         // Get Omeka instance and API
         $api = $this->getBootstrappedOmekaInstance()->getApi();
@@ -20,7 +21,7 @@ class ListCommand extends AbstractCustomVocabularyCommand
         // Get vocabularies
         $vocabularies = $api->search('custom_vocabs')->getContent();
         if (empty($vocabularies)) {
-            if ($format === 'table') {
+            if ($format === OutputFormat::Table) {
                 $this->info('No custom vocabularies found.');
                 return;
             }

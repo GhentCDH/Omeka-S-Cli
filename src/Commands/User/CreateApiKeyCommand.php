@@ -5,6 +5,7 @@ use ErrorException;
 use InvalidArgumentException;
 use Omeka\Entity\ApiKey;
 use Omeka\Entity\User;
+use OSC\Extension\OutputFormat;
 
 class CreateApiKeyCommand extends AbstractUserCommand
 {
@@ -13,8 +14,7 @@ class CreateApiKeyCommand extends AbstractUserCommand
         parent::__construct('user:create-api-key', 'Create an API key for a user');
         $this->argument('<user>', 'User ID or email address');
         $this->argument('<label>', 'Label for the API key');
-        $this->optionJson();
-        $this->optionTable();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Table);
     }
 
     public function execute(string $user, string $label): void
@@ -64,8 +64,8 @@ class CreateApiKeyCommand extends AbstractUserCommand
         ];
 
         // Output based on format
-        $format = $this->getOutputFormat('table');
-        $this->outputFormatted($format == "table" ? [ $keyData ] : $keyData, $format);
+        $format = $this->outputFormat(OutputFormat::Table);
+        $this->outputFormatted($format == OutputFormat::Table ? [ $keyData ] : $keyData, $format);
 
         $this->success("API key '{$label}' created for user '{$userEntity->getEmail()}'.");
     }

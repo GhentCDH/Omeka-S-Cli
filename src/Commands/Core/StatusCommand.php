@@ -3,13 +3,14 @@ namespace OSC\Commands\Core;
 
 use OSC\Commands\AbstractCommand;
 use Omeka\Mvc\Status;
+use OSC\Extension\OutputFormat;
 
 class StatusCommand extends AbstractCommand
 {
     public function __construct()
     {
         parent::__construct('core:status', 'Get Omeka S core status');
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
         $this->option('--is-installed', 'Check if Omeka S is installed (exit code 0 if yes, 1 if no)', 'boolval');
         $this->option('--needs-migration', 'Check if Omeka S needs migration (exit code 0 if yes, 1 if no)', 'boolval');
         $this->option('--is-ready', 'Check if Omeka S is ready (installed and no migrations needed, exit code 0 if yes, 1 if no)', 'boolval');
@@ -38,8 +39,8 @@ class StatusCommand extends AbstractCommand
         }
 
         // Default: output status
-        if ($this->values()['json'] ?? false) {
-            $this->outputFormatted(['installed' => $isInstalled, 'needsMigration' => $needsMigration], 'json');
+        if ($this->outputFormat() === OutputFormat::Json) {
+            $this->outputFormatted(['installed' => $isInstalled, 'needsMigration' => $needsMigration]);
         } else {
             $ret = [$isInstalled ? 'installed' : 'not_installed'];
             if ($needsMigration) {

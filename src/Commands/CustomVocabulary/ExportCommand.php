@@ -5,6 +5,7 @@ use Exception;
 use OSC\Helper\Path;
 use OSC\Omeka\CustomVocabImportExport;
 use OSC\Resource\OmekaCatalog;
+use OSC\Extension\OutputFormat;
 
 class ExportCommand extends AbstractCustomVocabularyCommand
 {
@@ -43,12 +44,12 @@ class ExportCommand extends AbstractCustomVocabularyCommand
         }
 
         // Extract filename from headers or generate one
+        // the same text on stdout and in a file
+        $exportJson = $this->output()->render($exportContent, OutputFormat::Json);
         if (!$filename) {
-            $this->outputFormatted($exportContent);
+            $this->output()->raw($exportJson);
         } else {
-            // Write to file
-            $exportJson = json_encode($exportContent, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            Path::writeFile($filename, $exportJson.PHP_EOL, "Failed to write custom vocabulary to file '{$filename}'");
+            Path::writeFile($filename, $exportJson, "Failed to write custom vocabulary to file '{$filename}'");
             $this->success("Custom vocabulary '{$existingVocabulary->label()}' exported to '{$filename}'.");
         }
     }

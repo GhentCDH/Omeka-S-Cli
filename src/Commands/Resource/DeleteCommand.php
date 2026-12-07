@@ -6,6 +6,7 @@ use Omeka\Api\Exception\NotFoundException;
 use Omeka\Api\Representation\AbstractResourceEntityRepresentation;
 use OSC\Omeka\OmekaInstance;
 use OSC\Resource\ResourceType;
+use OSC\Extension\OutputFormat;
 
 /**
  * Delete items or item sets, by ID or by the filters of the list command. Everything given is checked
@@ -22,7 +23,7 @@ class DeleteCommand extends AbstractResourceCommand
         $this->optionIgnoreNotFound($type->label());
         $this->optionDryRun();
         $this->option('--force', 'Delete everything the filters match', 'boolval', false);
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
         $prefix = $type->commandPrefix();
         $this->usage(
             "{$prefix}:delete [IDS...] [options]<eol/>"
@@ -58,8 +59,8 @@ class DeleteCommand extends AbstractResourceCommand
             }
             $rows[] = ['id' => $resource->id(), 'title' => $title];
         }
-        if ($this->getOutputFormat() === 'json') {
-            $this->outputFormatted($rows, 'json');
+        if ($this->outputFormat() === OutputFormat::Json) {
+            $this->outputFormatted($rows);
         }
     }
 

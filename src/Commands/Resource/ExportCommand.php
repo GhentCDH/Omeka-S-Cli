@@ -7,6 +7,7 @@ use OSC\Helper\Path;
 use OSC\Helper\Slug;
 use OSC\Resource\Exporter;
 use OSC\Resource\ResourceType;
+use OSC\Extension\OutputFormat;
 
 class ExportCommand extends AbstractResourceCommand
 {
@@ -72,7 +73,7 @@ class ExportCommand extends AbstractResourceCommand
             foreach ($result->warnings() as $warning) {
                 $this->warning($warning);
             }
-            $json = json_encode($result->document(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            $json = $this->output()->render($result->document(), OutputFormat::Json);
             if ($dir !== null) {
                 $slug = Slug::text((string) $resource->displayTitle());
                 Path::writeFile("{$dir}/{$resource->id()}" . ($slug === '' ? '' : "-{$slug}") . '.jsonld', $json);
@@ -80,7 +81,7 @@ class ExportCommand extends AbstractResourceCommand
                 Path::writeFile(Path::toAbsolutePath($output, $this->getCwd()), $json);
                 $this->success(ucfirst($this->type->label()) . " {$resource->id()} exported to {$output}.");
             } else {
-                $this->io()->writer()->raw($json);
+                $this->output()->raw($json);
             }
         }
         if ($dir !== null) {

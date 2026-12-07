@@ -15,6 +15,7 @@ use OSC\Resource\MediaIngesters;
 use OSC\Resource\ResourceImporter;
 use OSC\Resource\ResourceType;
 use OSC\Resource\SimpleContentMapper;
+use OSC\Extension\OutputFormat;
 
 class ImportCommand extends AbstractResourceCommand
 {
@@ -42,7 +43,7 @@ class ImportCommand extends AbstractResourceCommand
         $this->option('--identify-by', "Property whose value identifies an existing {$label} (default: the file's o-ref:id, else the title)");
         $this->optionRoot();
         $this->optionDryRun();
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
         $prefix = $type->commandPrefix();
         $this->usage(
             "{$prefix}:import SOURCE [options]<eol/>"
@@ -137,7 +138,7 @@ class ImportCommand extends AbstractResourceCommand
         $result = $importer->import($document, $this->type, $label, $entry->media(), $identifyBy, (bool) $dryRun, $entry->sites());
 
         if ($json) {
-            $this->outputFormatted($result->toArray(), 'json');
+            $this->outputFormatted($result->toArray());
             return;
         }
         foreach ($result->warnings() as $warning) {

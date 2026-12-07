@@ -5,6 +5,7 @@ use Exception;
 use Omeka\Mvc\Status;
 use OSC\Commands\Module\AbstractModuleCommand;
 use OSC\Commands\Module\FormattersTrait;
+use OSC\Extension\OutputFormat;
 
 class VersionCommand extends AbstractModuleCommand
 {
@@ -14,7 +15,7 @@ class VersionCommand extends AbstractModuleCommand
     {
         parent::__construct('core:version', 'Get the downloaded Omeka S version');
         $this->option('-i --installed', 'Get the installed Omeka S version.', 'boolval', false);
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
     }
 
     public function execute(?bool $installed): void
@@ -32,8 +33,8 @@ class VersionCommand extends AbstractModuleCommand
             $version = $status->getVersion();
         }
 
-        if ($this->values()['json'] ?? false) {
-            $this->outputFormatted(['version' => $version], 'json');
+        if ($this->outputFormat() === OutputFormat::Json) {
+            $this->outputFormatted(['version' => $version]);
         } else {
             $this->echo($version);
         }

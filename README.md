@@ -8,7 +8,7 @@ templates and settings, and deploy a complete instance from a declarative bluepr
 
 ## Installation
 
-Requires PHP 8.1 or newer with the `pdo_mysql` and `zip` extensions, and Omeka S 4 or newer.
+Requires PHP 8.2 or newer with the `pdo_mysql` and `zip` extensions, and Omeka S 4 or newer.
 
 ```bash
 curl -fsSL -o omeka-s-cli https://github.com/GhentCDH/Omeka-S-Cli/releases/latest/download/omeka-s-cli.phar

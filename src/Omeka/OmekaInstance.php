@@ -11,7 +11,7 @@ use Omeka\Mvc\Status;
  * A running Omeka S in this process. It exists only after the bootstrap (OmekaInstanceFactory); where
  * Omeka S is and whether it is installed is OmekaContext's business.
  */
-class OmekaInstance
+class OmekaInstance implements \OSC\Extension\Omeka
 {
     private string $path;
 

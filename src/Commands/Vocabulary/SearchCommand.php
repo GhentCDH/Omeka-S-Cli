@@ -3,6 +3,7 @@ namespace OSC\Commands\Vocabulary;
 
 use OSC\Commands\AbstractCommand;
 use OSC\Manager\Vocabulary\Manager as VocabularyRepositoryManager;
+use OSC\Extension\OutputFormat;
 
 class SearchCommand extends AbstractCommand
 {
@@ -17,14 +18,12 @@ class SearchCommand extends AbstractCommand
             ->option('-r --repository [repositoryId]', 'Filter by repository id', 'strval')
             ->option('--refresh', 'Refresh the repository data', 'boolval', false);
 
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
         $this->optionExtended();
     }
 
     public function execute(?string $query, ?bool $extended = false, ?string $repository = null): void
     {
-        $format = $this->getOutputFormat('table');
-
         $manager = VocabularyRepositoryManager::getInstance();
 
         // refresh repositories?
@@ -43,6 +42,6 @@ class SearchCommand extends AbstractCommand
         if (!$output) {
             $this->warning("No vocabularies found for query '{$query}'");
         }
-        $this->outputFormatted($output, $format);
+        $this->outputFormatted($output, OutputFormat::Table);
     }
 }

@@ -40,10 +40,11 @@ BIN="bin/omeka-s-cli"
 [[ $USE_PHAR -eq 1 ]] && BIN="bin/omeka-s-cli.phar"
 
 # shellcheck disable=SC2089
-CLI="docker exec -u 1000:1000 omeka-s-cli-app-1 php /app/omeka-s-cli/$BIN"
+PHP="docker exec -u 1000:1000 omeka-s-cli-app-1 php"
 if [[ -f /app/omeka-s-cli/$BIN ]]; then
-    CLI="php /app/omeka-s-cli/$BIN"
+    PHP="php"
 fi
+CLI="$PHP /app/omeka-s-cli/$BIN"
 
 # ── colors ───────────────────────────────────────────────────────────────────
 
@@ -219,6 +220,12 @@ if [[ $SECTION_SKIP -eq 0 && $FAIL -gt 0 ]]; then
     echo -e "  ${RED}Setup failed${NC}: the other sections need the installed instance; stopping."
     summary || true
     exit 1
+fi
+
+# the shipped PHAR must not prefix the extension contracts (not needed by the other sections)
+if [[ $USE_PHAR -eq 1 ]]; then
+    assert_success "the PHAR keeps the extension contracts unprefixed" \
+        $PHP /app/omeka-s-cli/tests/phar-extension-check.php /app/omeka-s-cli/bin/omeka-s-cli.phar
 fi
 
 # ── core ─────────────────────────────────────────────────────────────────────
@@ -833,6 +840,7 @@ assert_success "dummy:create-item-sets creates the referenced item set"         
 assert_success "custom-vocabulary:import an item set vocabulary"                 $CLI custom-vocabulary:import /tmp/cv-files/item-set-vocab.json
 assert_output_is "the imported vocabulary has type resource" "resource"          bash -c "$CLI custom-vocabulary:list --json | jq -r '.[] | select(.label == \"Palantíri\") | .type'"
 assert_success "custom-vocabulary:export an item set vocabulary to a file"       $CLI custom-vocabulary:export Palantíri /tmp/cv-files/export.json
+assert_success "custom-vocabulary:export prints what it writes to a file"        bash -c "diff <($CLI custom-vocabulary:export Palantíri) /tmp/cv-files/export.json"
 assert_output_is "the export identifies the item set by dcterms:identifier" "$CV_URN"   jq -r '."o:item_set"."o-ref:ref"."dcterms:identifier"' /tmp/cv-files/export.json
 assert_fail    "custom-vocabulary:export fails when the item set has no value for --item-set-property" \
     $CLI custom-vocabulary:export Palantíri --item-set-property dcterms:subject

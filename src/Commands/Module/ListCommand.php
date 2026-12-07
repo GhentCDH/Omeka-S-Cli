@@ -2,6 +2,7 @@
 namespace OSC\Commands\Module;
 
 use OSC\Helper\Offline;
+use OSC\Extension\OutputFormat;
 
 class ListCommand extends AbstractModuleCommand
 {
@@ -10,8 +11,7 @@ class ListCommand extends AbstractModuleCommand
     public function __construct()
     {
         parent::__construct('module:list', 'List downloaded modules');
-        $this->optionJson();
-        $this->optionCSV();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Csv);
         $this->optionExtended();
         $this->option('--outdated',     'Show outdated modules',               null, false);
         $this->option('--active',          'Show active modules',                 null, false);
@@ -25,7 +25,7 @@ class ListCommand extends AbstractModuleCommand
         if ($outdated) {
             Offline::assertOnline('check for outdated modules');
         }
-        $format = $this->getOutputFormat('table');
+        $format = $this->outputFormat(OutputFormat::Table);
 
         $modules = $this->moduleApi()->getModules();
 
@@ -46,7 +46,7 @@ class ListCommand extends AbstractModuleCommand
             if (!empty($stateFilters) && !in_array($moduleInfo['state'], $stateFilters, true)) {
                 continue;
             }
-            if ($format === 'table') {
+            if ($format === OutputFormat::Table) {
                 $moduleInfo['updateAvailable'] = $moduleInfo['updateAvailable'] ? 'yes' : $moduleInfo['updateAvailable'];
             }
             $output[] = $moduleInfo;

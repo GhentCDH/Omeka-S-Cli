@@ -2,19 +2,18 @@
 namespace OSC\Commands\Vocabulary;
 
 use Omeka\Api\Representation\VocabularyRepresentation;
+use OSC\Extension\OutputFormat;
 
 class ListCommand extends AbstractVocabularyCommand
 {
     public function __construct()
     {
         parent::__construct('vocabulary:list', 'List vocabularies');
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
     }
 
     public function execute(): void
     {
-        $format = $this->getOutputFormat('table');
-
         // Get Omeka instance and API
         $omekaInstance = $this->getBootstrappedOmekaInstance();
         $api = $omekaInstance->getApi();
@@ -29,7 +28,7 @@ class ListCommand extends AbstractVocabularyCommand
 
         if (empty($vocabularies)) {
             $this->warning('No vocabularies found.');
-            $this->outputFormatted([], $format);
+            $this->outputFormatted([], OutputFormat::Table);
             return;
         }
 
@@ -47,6 +46,6 @@ class ListCommand extends AbstractVocabularyCommand
             ];
         }
 
-        $this->outputFormatted($data, $format);
+        $this->outputFormatted($data, OutputFormat::Table);
     }
 }

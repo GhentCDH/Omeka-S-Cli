@@ -3,6 +3,7 @@ namespace OSC\Commands\Theme;
 
 use OSC\Addon\AddonVersion;
 use OSC\Helper\Offline;
+use OSC\Extension\OutputFormat;
 
 class SearchCommand extends AbstractThemeCommand
 {
@@ -15,15 +16,13 @@ class SearchCommand extends AbstractThemeCommand
         $this->option('--refresh', 'Refresh the repository data', 'boolval', false);
         $this->option('--include-incompatible', 'Include themes incompatible with the current Omeka S version', 'boolval', false);
 
-        $this->optionJson();
-        $this->optionCSV();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Csv);
         $this->optionExtended();
     }
 
     public function execute(?string $query, ?bool $extended = false, ?bool $includeIncompatible = false): void
     {
         Offline::assertOnline('search the theme repositories');
-        $format = $this->getOutputFormat('table');
         $query = $query ? strtolower($query) : null;
 
         $manager = $this->getThemeRepositoryManager();
@@ -54,6 +53,6 @@ class SearchCommand extends AbstractThemeCommand
             $this->warning($message);
         }
 
-        $this->outputFormatted($themeList, $format);
+        $this->outputFormatted($themeList, OutputFormat::Table);
     }
 }

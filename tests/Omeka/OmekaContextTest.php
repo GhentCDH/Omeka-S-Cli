@@ -67,6 +67,11 @@ class OmekaContextTest extends TestCase
         $this->assertSame($root, $context->path());
     }
 
+    public function testTheInstanceIsThePublicOmeka(): void
+    {
+        $this->assertTrue(is_subclass_of(\OSC\Omeka\OmekaInstance::class, \OSC\Extension\Omeka::class));
+    }
+
     public function testThePathIsReportedOnce(): void
     {
         $root = $this->fakeOmekaDir();

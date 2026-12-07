@@ -2,29 +2,26 @@
 namespace OSC\Commands\User;
 
 use Omeka\Api\Representation\UserRepresentation;
+use OSC\Extension\OutputFormat;
 
 class ListCommand extends AbstractUserCommand
 {
     public function __construct()
     {
         parent::__construct('user:list', 'List all users');
-        $this->optionJson();
-        $this->optionCSV();
-        $this->optionTable();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv);
     }
 
     public function execute(): void
     {
         $api = $this->getOmekaInstance()->getApi();
 
-        $format = $this->getOutputFormat('table');
-
         /** @var UserRepresentation[] $users */
         $users = $api->search('users', [])->getContent();
 
         if (empty($users)) {
             $this->warning("No users found.");
-            $this->outputFormatted([], $format);
+            $this->outputFormatted([], OutputFormat::Table);
             return;
         }
 
@@ -40,6 +37,6 @@ class ListCommand extends AbstractUserCommand
         }
 
         $this->info("Found " . count($data) . " user(s).");
-        $this->outputFormatted($data, $format);
+        $this->outputFormatted($data, OutputFormat::Table);
     }
 }

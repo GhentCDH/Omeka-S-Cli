@@ -10,7 +10,9 @@ use Ahc\Cli\Input\Command;
 use Ahc\Cli\Output\Writer;
 use OSC\Cli\ColorMode;
 use OSC\Cli\Colors;
+use OSC\Cli\Output;
 use OSC\Cli\Reporter;
+use OSC\Extension\OutputFormat;
 use Exception;
 use OSC\Exceptions\IgnoredNotFoundException;
 use OSC\Helper\Offline;
@@ -50,6 +52,8 @@ abstract class AbstractCommand extends Command
     private ?ThemeApi $themeApi = null;
     private ?SiteApi $siteApi = null;
     private ?string $omekaContextBasePath = null;
+    /** @var OutputFormat[] The formats outputFormats() offered */
+    private array $offeredFormats = [];
 
     public function __construct(string $_name, string $_desc = '', bool $_allowUnknown = false, ?App $_app = null)
     {
@@ -109,21 +113,6 @@ abstract class AbstractCommand extends Command
         return $this;
     }
 
-    public function optionEnv(): static {
-        $this->option('-e --env', 'Output ENV variable', 'boolval', false);
-        return $this;
-    }
-
-    public function optionTable(): static {
-        $this->option('-t --table', 'Output text table', 'boolval', false);
-        return $this;
-    }
-
-    public function optionJson(): static {
-        $this->option('-j --json', 'Output json', 'boolval', false);
-        return $this;
-    }
-
     /**
      * --root: the directory the files a config file (or blueprint) names must stay inside.
      *
@@ -131,11 +120,6 @@ abstract class AbstractCommand extends Command
      */
     public function optionRoot(?string $description = null): static {
         $this->option('--root', $description ?? "Directory the files a config file names must stay inside (default: the config file's directory)");
-        return $this;
-    }
-
-    public function optionCSV(): static {
-        $this->option('-c --csv', 'Output csv', 'boolval', false);
         return $this;
     }
 
@@ -206,21 +190,6 @@ abstract class AbstractCommand extends Command
     {
         $this->warning('Dry run, no changes are made.');
         $this->note($message);
-    }
-
-    public function getOutputFormat($defaultFormat = null) {
-        $values = $this->values();
-        $supportedFormats = ['json', 'table', 'env', 'csv'];
-
-        $format = $defaultFormat;
-        foreach($supportedFormats as $supportedFormat) {
-            if ($values[$supportedFormat] ?? null) {
-                $format = $supportedFormat;
-                break;
-            }
-        }
-
-        return $format;
     }
 
     /**
@@ -305,7 +274,7 @@ abstract class AbstractCommand extends Command
     /** A line of data on stdout (a version, a document), never silenced: the data twin of note(). */
     public function echo(string $text): void
     {
-        $this->io()->writer()->raw($text . PHP_EOL);
+        $this->output()->raw($text . PHP_EOL);
     }
 
     public function beQuiet(): void {
@@ -354,60 +323,53 @@ abstract class AbstractCommand extends Command
         return $this->getOmekaPath();
     }
 
-    public function outputFormatted($object, $format='json', $return_value = false): ?string
+    /**
+     * Offer data formats: each adds its flag (-j --json, -t --table, -c --csv), in the order given.
+     */
+    public function outputFormats(OutputFormat ...$formats): static
     {
-        if($return_value)
-            ob_start();
-        switch($format){
-            case 'raw':
-                $this->io()->writer()->raw($object);
-                break;
-            case 'table':
-                if(is_array($object)) {
-                    $data = $this->prepareOutputData($object);
-                    $this->io()->table($data); break;
-                }
-            case 'print_r': $this->io()->writer()->raw(print_r($object, true)); break;
-            case 'var_export': $this->io()->writer()->raw(var_export($object, true)); break;
-            case 'csv':
-                if(is_array($object) && count($object) > 0 && is_array($object[0])) {
-                    $data = $this->prepareOutputData($object);
-                    $fp = fopen('php://output', 'w');
-                    fputcsv($fp, array_keys($data[0]));
-                    foreach ($data as $line) {
-                        fputcsv($fp, $line);
-                    }
-                    fclose($fp);
-                }
-                break;
-            case 'json':
-            default:
-                if(is_object($object))
-                    $object = (array)$object;
-                $this->io()->writer()->raw(json_encode($object, JSON_PRETTY_PRINT));
-                $this->io()->eol();
-                break;
+        foreach ($formats as $format) {
+            $this->offeredFormats[] = $format;
+            match ($format) {
+                OutputFormat::Json => $this->option('-j --json', 'Output json', 'boolval', false),
+                OutputFormat::Table => $this->option('-t --table', 'Output text table', 'boolval', false),
+                OutputFormat::Csv => $this->option('-c --csv', 'Output csv', 'boolval', false),
+            };
         }
-        if($return_value)
-            return ob_get_clean();
-
-        return null;
+        return $this;
     }
 
-    // prepare output data
-    // - convert all booleans to 'yes' or 'no'
-    // - convert all null values to 'unknown
-    private function prepareOutputData($data) {
-        if (is_array($data)) {
-            return array_map([$this, 'prepareOutputData'], $data);
+    /**
+     * The offered format the user chose, else $default. With several flags, json wins over table over csv.
+     * Only offered formats count: an argument or option named like another format is not a format.
+     */
+    public function outputFormat(?OutputFormat $default = null): ?OutputFormat
+    {
+        $values = $this->values();
+        foreach (OutputFormat::cases() as $format) {
+            if (in_array($format, $this->offeredFormats, true) && ($values[$format->value] ?? false)) {
+                return $format;
+            }
         }
-        if (is_bool($data)) {
-            return $data ? 'yes' : 'no';
-        }
-        if (is_null($data)) {
-            return 'unknown';
-        }
-        return $data;
+        return $default;
+    }
+
+    /** Print data in the format the user chose, else $default (see Output::formatted()). */
+    public function outputFormatted(mixed $data, OutputFormat $default = OutputFormat::Json): void
+    {
+        $this->output()->formatted($data, $default);
+    }
+
+    /** Data output (stdout), in the format the user chose. */
+    protected function output(): Output
+    {
+        return new Output($this->dataWriter(), fn (): ?OutputFormat => $this->outputFormat());
+    }
+
+    /** Where data goes (stdout); tests override it. */
+    protected function dataWriter(): Writer
+    {
+        return $this->io()->writer();
     }
 
     /**

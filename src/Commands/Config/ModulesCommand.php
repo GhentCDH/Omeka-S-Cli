@@ -3,6 +3,7 @@ namespace OSC\Commands\Config;
 
 use Omeka\Module\Manager as ModuleManager;
 use OSC\Commands\AbstractCommand;
+use OSC\Extension\OutputFormat;
 
 class ModulesCommand extends AbstractCommand
 {
@@ -15,16 +16,14 @@ class ModulesCommand extends AbstractCommand
     public function defaults(): self {
         parent::defaults();
         $this->option('-i --installed', 'Export installed modules only', 'boolval', false);
-        $this->optionEnv();
-        $this->optionJson();
+        $this->option('-e --env', 'Output ENV variable', 'boolval', false);
+        $this->outputFormats(OutputFormat::Json);
 
         return $this;
     }
 
-    public function execute(?bool $installed = false): void
+    public function execute(?bool $installed = false, ?bool $env = false): void
     {
-        $format = $this->getOutputFormat('table');
-
         $moduleApi = $this->moduleApi();
 
         $modules = $moduleApi->getModules();
@@ -40,13 +39,10 @@ class ModulesCommand extends AbstractCommand
             $output[] = ["id" => $module->getId(), "version" => $module->getDb()['version'] ?? $module->getIni()['version'], "state" => $module->getState()];
         }
 
-        switch ($format) {
-            case 'env':
-                $output = implode(' ', array_map(function ($item) { return "{$item['id']}:{$item['version']}"; }, $output));
-                $this->echo($output);
-                break;
-            default:
-                $this->outputFormatted($output, $format);
+        if ($env) {
+            $this->echo(implode(' ', array_map(fn ($item) => "{$item['id']}:{$item['version']}", $output)));
+            return;
         }
+        $this->outputFormatted($output, OutputFormat::Table);
     }
 }

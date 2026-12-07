@@ -4,6 +4,7 @@ namespace OSC\Commands\Blueprint;
 use Exception;
 use OSC\Blueprint\BlueprintLoader;
 use OSC\Blueprint\SelfContainedCheck;
+use OSC\Extension\OutputFormat;
 
 class ValidateCommand extends AbstractBlueprintCommand
 {
@@ -16,7 +17,7 @@ class ValidateCommand extends AbstractBlueprintCommand
             'Validate a standalone partial list instead of a full blueprint '
             . '(modules, themes, files, vocabularies, resourceTemplates, settings, users, sites, items, itemSets)'
         );
-        $this->optionJson();
+        $this->outputFormats(OutputFormat::Json);
         $this->option('--refresh', 'Re-download the canonical blueprint schema', 'boolval', false);
         $this->optionRoot('Directory local blueprint references must stay inside (default: the blueprint\'s directory)');
         $this->option(
@@ -75,7 +76,7 @@ class ValidateCommand extends AbstractBlueprintCommand
         }
 
         if ($json) {
-            $this->outputFormatted(['valid' => empty($errors), 'errors' => array_values($errors), 'warnings' => $warnings], 'json');
+            $this->outputFormatted(['valid' => empty($errors), 'errors' => array_values($errors), 'warnings' => $warnings]);
         }
 
         if (empty($errors)) {

@@ -3,20 +3,18 @@ namespace OSC\Commands\ResourceTemplates;
 
 use Omeka\Api\Representation\ResourceTemplateRepresentation;
 use OSC\Commands\AbstractCommand;
+use OSC\Extension\OutputFormat;
 
 class ListCommand extends AbstractCommand
 {
     public function __construct()
     {
         parent::__construct('resource-template:list', 'List available resource templates');
-        $this->optionJson();
-        $this->optionCSV();
+        $this->outputFormats(OutputFormat::Json, OutputFormat::Csv);
     }
 
     public function execute(): void
     {
-        $format = $this->getOutputFormat('table');
-
         // Get Omeka instance and API
         $omekaInstance = $this->getBootstrappedOmekaInstance();
         $api = $omekaInstance->getServiceManager()->get('Omeka\ApiManager');
@@ -31,7 +29,7 @@ class ListCommand extends AbstractCommand
 
         if (empty($resourceTemplates)) {
             $this->warning('No resource templates found.');
-            $this->outputFormatted([], $format);
+            $this->outputFormatted([], OutputFormat::Table);
             return;
         }
 
@@ -48,6 +46,6 @@ class ListCommand extends AbstractCommand
             ];
         }
 
-        $this->outputFormatted($data, $format);
+        $this->outputFormatted($data, OutputFormat::Table);
     }
 }
