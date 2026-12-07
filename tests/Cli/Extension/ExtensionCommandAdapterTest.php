@@ -213,6 +213,50 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->assertFalse($this->runWith(new FakeExtension($configure), [])->input->value('noCache'));
     }
 
+    public function testASwitchIgnoresItsDefault(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:list')->option('-f --force', default: true);
+        $this->assertFalse($this->runWith(new FakeExtension($configure), [])->input->value('force'));
+        $this->assertTrue($this->runWith(new FakeExtension($configure), ['-f'])->input->value('force'));
+    }
+
+    public function testARepeatingOptionIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(FakeExtension::class . ": option '--tag <t...>' takes one value; only an argument can repeat, e.g. '[tag...]'.");
+        $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')->option('--tag <t...>')));
+    }
+
+    public function testTheLastArgumentCanRepeat(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:list')->argument('<file>')->argument('[files...]');
+        $input = $this->runWith(new FakeExtension($configure), ['a', 'b', 'c'])->input;
+        $this->assertSame(['file' => 'a', 'files' => ['b', 'c']], $input->values());
+    }
+
+    public function testTheSpecCanBeANamedArgument(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:list')->argument(spec: '<file>')->option(spec: '--level <n>');
+        $input = $this->runWith(new FakeExtension($configure), ['a.txt', '--level', '2'])->input;
+        $this->assertSame(['file' => 'a.txt', 'level' => '2'], $input->values());
+    }
+
+    public static function reservedArgumentNames(): array
+    {
+        $names = ['help', 'version', 'verbose', 'verbosity', 'basePath', 'quiet', 'offline', 'color', 'json', 'table', 'csv'];
+        return array_combine($names, array_map(fn ($name) => [$name], $names));
+    }
+
+    /** The names the package README lists as reserved for arguments. */
+    #[DataProvider('reservedArgumentNames')]
+    public function testAReservedArgumentNameIsRefused(string $name): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(FakeExtension::class, '/') . ':/');
+        $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')
+            ->outputFormats(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv)->argument("[{$name}]")));
+    }
+
     public function testTheFormatFlagsReachTheOutput(): void
     {
         $extension = new FakeExtension(

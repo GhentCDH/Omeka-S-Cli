@@ -13,10 +13,11 @@ use OSC\Extension\Command;
  *
  * Option syntax (the contract's meaning, translated for adhocore, which gets the flags only):
  * - '-f --force' is a switch: true when given, false when not, and never takes the next argument
- *   (a bool filter; a filter the extension gives is not used).
+ *   (a bool filter; a filter or default the extension gives is not used).
  * - '--level <n>' takes a value when given; left out, it is its default (adhocore would make it mandatory);
  *   given without a value, it is refused when the command runs.
  * - '--level [n]' takes an optional value: true when given without one.
+ * - An option takes one value: '<n...>' is refused (only an argument can repeat).
  */
 class ExtensionCommandAdapter extends AbstractCommand
 {
@@ -88,6 +89,10 @@ class ExtensionCommandAdapter extends AbstractCommand
         // it gets the flags only, and the value rules are ours (see the class comment)
         $flags = implode(' ', array_filter(preg_split('/[\s,|]+/', trim($raw)), fn ($word) => str_starts_with($word, '-')));
         $option = new ExtensionOption($flags);
+        if (str_contains($raw, '...')) {
+            $repeating = '[' . ltrim($option->long(), '-') . '...]';
+            throw new \InvalidArgumentException("{$class}: option '{$raw}' takes one value; only an argument can repeat, e.g. '{$repeating}'.");
+        }
         foreach (array_unique([$option->short(), $option->long()]) as $flag) {
             if (in_array($flag, $this->takenFlags(), true)) {
                 throw new \InvalidArgumentException("{$class}: option '{$raw}' uses {$flag}, which is already taken.");
@@ -98,7 +103,7 @@ class ExtensionCommandAdapter extends AbstractCommand
         try {
             $this->register($takesValue
                 ? new ExtensionOption($flags, $description, $default, $filter)
-                : new ExtensionOption($flags, $description, $default ?? false, 'boolval'));
+                : new ExtensionOption($flags, $description, false, 'boolval'));
         } catch (AdhocoreException $e) {
             throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
         }

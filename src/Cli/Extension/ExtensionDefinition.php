@@ -34,15 +34,15 @@ final class ExtensionDefinition implements Definition
         return $this;
     }
 
-    public function argument(string $raw, string $description = '', mixed $default = null): static
+    public function argument(string $spec, string $description = '', mixed $default = null): static
     {
-        $this->arguments[] = [$raw, $description, $default];
+        $this->arguments[] = [$spec, $description, $default];
         return $this;
     }
 
-    public function option(string $raw, string $description = '', ?callable $filter = null, mixed $default = null): static
+    public function option(string $spec, string $description = '', ?callable $filter = null, mixed $default = null): static
     {
-        $this->options[] = [$raw, $description, $filter, $default];
+        $this->options[] = [$spec, $description, $filter, $default];
         return $this;
     }
 
