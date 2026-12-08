@@ -14,6 +14,10 @@ options and examples, and `--version` prints the version of `omeka-s-cli`:
 --8<-- "docs/examples/usage.sh:help"
 ```
 
+The options every command accepts (`--base-path`, `--quiet`, `-v`, `--offline`, ...) are listed under
+*Global options* in the help. They may come before or after the command name: `omeka-s-cli -q
+module:list` is the same as `omeka-s-cli module:list -q`.
+
 Command names have the form `<domain>:<action>`: `module:download`, `user:add`, `config:set`. The
 domains are `core`, `module`, `theme`, `user`, `site`, `config`, `vocabulary`, `custom-vocabulary`,
 `resource-template`, `dummy` and `blueprint`, each with its own page in this documentation; `self-update`
@@ -72,9 +76,11 @@ Every message has a level, and a command prints the messages up to its verbosity
 | 0 | quiet | errors only |
 | 1 | outcomes | also warnings and results, such as *Module 'Common' v3.4.93 installed.* |
 | 2 | detail | also details: the selected version, download URLs, ... (the default) |
-| 3 | debug | also debug messages, such as where the installation was found |
+| 3 | verbose | also the detail of the steps a command runs for you, such as the versions `blueprint:deploy` selects |
+| 4 | debug | also debug messages, such as where the installation was found |
 
-`-v` (`--verbose`) raises the level by one, so it shows the debug messages:
+`-v` (`--verbose`) raises the level by one, to verbose; `-vv` raises it by two, so it shows the debug
+messages:
 
 ```bash
 --8<-- "docs/examples/usage.sh:verbose"
@@ -85,7 +91,8 @@ Omeka S found at /var/www/omeka-s
 4.2.1
 ```
 
-`--verbosity <level>` sets the level directly; `--quiet` (`-q`) is level 0. Errors are always
+`--verbosity <level>` sets the level directly, and `-v` raises it from there; `--quiet` (`-q`) is
+level 0, whatever else is given. Errors are always
 printed, even with `--quiet`: the error that stops a command, and the error messages a command prints
 along the way (for example a module that could not be installed during `module:install --all`):
 
@@ -268,7 +275,7 @@ User not found: nobody@example.org
 #1 ...
 ```
 
-Combine it with `-v` to also see the debug messages that lead up to the error.
+Combine it with `-vv` to also see the debug messages that lead up to the error.
 
 ## Cache
 

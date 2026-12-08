@@ -35,11 +35,13 @@ omeka-s-cli user:list --base-path "$OMEKA_DIR"
 cd "$OMEKA_DIR"
 
 # --8<-- [start:verbose]
-omeka-s-cli core:version -v
+omeka-s-cli core:version -vv
 # --8<-- [end:verbose]
-omeka-s-cli core:version -v 2>&1 | grep -q "Omeka S found at $OMEKA_DIR"
-# the debug line is a message: on stderr, so stdout is the same as without -v
-test "$(omeka-s-cli core:version -v 2>/dev/null)" = "$(omeka-s-cli core:version)"
+omeka-s-cli core:version -vv 2>&1 | grep -q "Omeka S found at $OMEKA_DIR"
+# a debug message needs -vv: -v alone does not show it
+! omeka-s-cli core:version -v 2>&1 | grep -q "Omeka S found at" || exit 1
+# the debug line is a message: on stderr, so stdout is the same as without -vv
+test "$(omeka-s-cli core:version -vv 2>/dev/null)" = "$(omeka-s-cli core:version)"
 
 # --8<-- [start:warning]
 omeka-s-cli module:download common
