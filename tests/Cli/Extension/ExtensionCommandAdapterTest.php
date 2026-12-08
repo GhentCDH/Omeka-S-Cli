@@ -166,9 +166,13 @@ class ExtensionCommandAdapterTest extends TestCase
     {
         $extension = new FakeExtension(fn (Definition $d) => $d->name('demo:import')->argument('<source>'));
         $adapter = $this->adapter($extension);
+        $application = new Application('omeka-s-cli', 'test');
+        $application->io(new Interactor(null, 'php://memory'));
+        $application->add($adapter);
         // adhocore shows help and exits for an unknown option: fail the test instead of ending the run
+        // (after add(), which hands the command the Application's exit)
         $adapter->onExit(fn () => throw new \RuntimeException('help shown'));
-        $adapter->parse(['omeka-s-cli', '-']);
+        $adapter->parse([$adapter->name(), '-']);
         $adapter->execute();
         $this->assertSame('-', $extension->input->value('source'));
     }
