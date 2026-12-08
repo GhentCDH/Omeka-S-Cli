@@ -73,6 +73,19 @@ abstract class AbstractCommand extends Command
         }
     }
 
+    /**
+     * A lone '-' is an argument (by convention: standard input or output), not an option. adhocore's
+     * parser takes every word that starts with '-' for an option, and refuses '-' as an unknown one.
+     */
+    protected function parseOptions(string $arg, ?string $nextArg = null): bool
+    {
+        if ($arg === '-') {
+            $this->parseArgs($arg);
+            return false;
+        }
+        return parent::parseOptions($arg, $nextArg);
+    }
+
     public function defaults(): Command
     {
         parent::defaults();

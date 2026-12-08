@@ -161,6 +161,18 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->assertSame(['file', 'level', 'force'], array_keys($input->values()));
     }
 
+    /** A lone '-' (standard input, by convention) reaches the extension as the argument's value. */
+    public function testALoneDashReachesTheInput(): void
+    {
+        $extension = new FakeExtension(fn (Definition $d) => $d->name('demo:import')->argument('<source>'));
+        $adapter = $this->adapter($extension);
+        // adhocore shows help and exits for an unknown option: fail the test instead of ending the run
+        $adapter->onExit(fn () => throw new \RuntimeException('help shown'));
+        $adapter->parse(['omeka-s-cli', '-']);
+        $adapter->execute();
+        $this->assertSame('-', $extension->input->value('source'));
+    }
+
     public function testAnUndeclaredNameThrows(): void
     {
         $input = $this->runWith(new FakeExtension(self::fileLevelForce()), ['a.txt'])->input;
