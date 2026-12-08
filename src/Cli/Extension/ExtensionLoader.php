@@ -4,7 +4,6 @@ namespace OSC\Cli\Extension;
 
 use OSC\Omeka\ModuleApi;
 use OSC\Omeka\OmekaContext;
-use OSC\Omeka\OmekaInstance;
 
 /**
  * Loads the extension commands of an Omeka S: starts it, reads its active modules' omeka_s_cli config
@@ -15,9 +14,6 @@ final class ExtensionLoader
 {
     /** Where a module declares its extension commands, in its own config. */
     private const CONFIG_KEY = 'omeka_s_cli';
-
-    /** Seconds a database connection may take while starting Omeka S (PHP's default is 60). */
-    private const CONNECT_TIMEOUT = 5;
 
     /** The extension contract types, loaded from omeka-s-cli before any module's autoloader exists. */
     private const CONTRACT_INTERFACES = [
@@ -83,13 +79,10 @@ final class ExtensionLoader
             throw new ExtensionsUnavailable('no Omeka S installation found (run omeka-s-cli inside one, or pass --base-path)');
         }
         $this->loadContractTypes();
-        $instance = $this->withConnectTimeout(function (): OmekaInstance {
-            $instance = $this->context->bootstrappedInstance();
-            if (!$instance->getStatus()->isInstalled()) {
-                throw new ExtensionsUnavailable('Omeka S is not installed');
-            }
-            return $instance;
-        });
+        $instance = $this->context->bootstrappedInstance();
+        if (!$instance->getStatus()->isInstalled()) {
+            throw new ExtensionsUnavailable('Omeka S is not installed');
+        }
 
         return (new ModuleApi($instance))->moduleConfigs(self::CONFIG_KEY);
     }
@@ -104,20 +97,5 @@ final class ExtensionLoader
             interface_exists($interface);
         }
         enum_exists(\OSC\Extension\OutputFormat::class);
-    }
-
-    /**
-     * Run $start with a short database connect timeout: an unreachable database would otherwise hold the
-     * command list or a typo for a minute (default_socket_timeout).
-     */
-    private function withConnectTimeout(\Closure $start): OmekaInstance
-    {
-        $previous = ini_get('default_socket_timeout');
-        ini_set('default_socket_timeout', (string) self::CONNECT_TIMEOUT);
-        try {
-            return $start();
-        } finally {
-            ini_set('default_socket_timeout', $previous);
-        }
     }
 }

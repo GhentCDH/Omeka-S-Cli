@@ -89,21 +89,6 @@ class ExtensionLoaderTest extends TestCase
         );
     }
 
-    public function testTheConnectTimeoutIsCappedWhileStarting(): void
-    {
-        $previous = ini_get('default_socket_timeout');
-        $during = null;
-        $this->loader(start: function (string $path) use (&$during) {
-            $during = ini_get('default_socket_timeout');
-            return $this->fakeOmekaInstance($path);
-        })->load(self::BUILT_IN_NAMES, self::GLOBAL_FLAGS);
-        $this->assertSame('5', $during);
-        $this->assertSame($previous, ini_get('default_socket_timeout'));
-
-        $this->loader(start: fn () => throw new \Exception('no database'))->load(self::BUILT_IN_NAMES, self::GLOBAL_FLAGS);
-        $this->assertSame($previous, ini_get('default_socket_timeout'));
-    }
-
     public function testALeftOutNameSaysWhy(): void
     {
         $loader = $this->loader(['Demo' => ['omeka_s_cli' => ['api' => '^9', 'commands' => [DemoListCommand::class]]]]);

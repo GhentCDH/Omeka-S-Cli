@@ -12,6 +12,12 @@ use LogicException;
  */
 class OmekaInstanceFactory
 {
+    /**
+     * Seconds to wait for the database server to accept a connection, instead of pdo_mysql's 30: an
+     * unreachable database fails a command (or the command list, which looks for extension commands) quickly.
+     */
+    public const CONNECT_TIMEOUT = 5;
+
     protected static ?OmekaInstance $instance = null;
 
     /**
@@ -50,7 +56,7 @@ class OmekaInstanceFactory
         ob_start();
         try {
             require $path . "/bootstrap.php";
-            $application = \Omeka\Mvc\Application::init(require $path . '/application/config/application.config.php');
+            $application = \Omeka\Mvc\Application::init(static::applicationConfig($path));
             $application->run();
 
             return new OmekaInstance($path, $application);
@@ -64,5 +70,19 @@ class OmekaInstanceFactory
                 chdir($cwd);
             }
         }
+    }
+
+    /**
+     * Omeka S's application config, in this process only, with CONNECT_TIMEOUT as the database connect
+     * timeout (PDO::ATTR_TIMEOUT, pdo_mysql's connect timeout, also for MariaDB) unless the config sets
+     * one. A config without a connection is left to Omeka S to report.
+     */
+    protected static function applicationConfig(string $path): array
+    {
+        $config = require $path . '/application/config/application.config.php';
+        if (isset($config['connection'])) {
+            $config['connection']['driverOptions'][\PDO::ATTR_TIMEOUT] ??= self::CONNECT_TIMEOUT;
+        }
+        return $config;
     }
 }

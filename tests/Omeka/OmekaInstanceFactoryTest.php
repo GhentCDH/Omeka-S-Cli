@@ -20,6 +20,11 @@ class CountingOmekaInstanceFactory extends OmekaInstanceFactory
         self::$bootstraps++;
         return new OmekaInstance($path, self::$application);
     }
+
+    public static function configOf(string $path): array
+    {
+        return static::applicationConfig($path);
+    }
 }
 
 #[CoversClass(OmekaInstanceFactory::class)]
@@ -92,4 +97,32 @@ class OmekaInstanceFactoryTest extends TestCase
         }
         $this->assertSame($cwd, getcwd());
     }
+
+    /** @param string $config The PHP of application/config/application.config.php */
+    private function configFrom(string $config): array
+    {
+        $root = $this->fakeOmekaDir();
+        file_put_contents("{$root}/application/config/application.config.php", $config);
+        return CountingOmekaInstanceFactory::configOf($root);
+    }
+
+    public function testTheDatabaseConnectTimeoutIsCapped(): void
+    {
+        $this->assertSame(
+            ['modules' => ['Omeka'], 'connection' => ['host' => 'db', 'driverOptions' => [\PDO::ATTR_TIMEOUT => 5]]],
+            $this->configFrom("<?php return ['modules' => ['Omeka'], 'connection' => ['host' => 'db']];")
+        );
+    }
+
+    public function testAConnectTimeoutInTheConfigIsKept(): void
+    {
+        $config = $this->configFrom('<?php return ["connection" => ["host" => "db", "driverOptions" => [\PDO::ATTR_TIMEOUT => 20, \PDO::ATTR_PERSISTENT => true]]];');
+        $this->assertSame([\PDO::ATTR_TIMEOUT => 20, \PDO::ATTR_PERSISTENT => true], $config['connection']['driverOptions']);
+    }
+
+    public function testAConfigWithoutConnectionIsLeftToOmeka(): void
+    {
+        $this->assertSame(['modules' => []], $this->configFrom("<?php return ['modules' => []];"));
+    }
 }
+
