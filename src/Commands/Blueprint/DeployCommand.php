@@ -28,9 +28,6 @@ class DeployCommand extends AbstractBlueprintCommand
         ],
     ];
 
-    /** A deploy shows outcomes by default; -v adds the sub-commands' detail, -vv debug output. */
-    protected const DEFAULT_VERBOSITY = self::VERBOSITY_OUTCOMES;
-
     public function __construct()
     {
         parent::__construct('blueprint:deploy', 'Deploy an Omeka S site from a blueprint');
@@ -127,7 +124,7 @@ class DeployCommand extends AbstractBlueprintCommand
                 $core->reportDryRun($blueprint);
                 $skipPhases[] = 'core';
             } else {
-                $basePath = $this->values()['basePath'] ?? null;
+                $basePath = $this->basePath();
                 if (!$basePath) {
                     throw new Exception(
                         'The core phase needs --base-path (where Omeka S is or will be installed). '
@@ -232,7 +229,7 @@ class DeployCommand extends AbstractBlueprintCommand
         if (in_array('core', $skip, true) || in_array('core', $defer, true)) {
             return false;
         }
-        $basePath = $this->values()['basePath'] ?? null;
+        $basePath = $this->basePath();
         if (!$basePath) {
             return true;
         }

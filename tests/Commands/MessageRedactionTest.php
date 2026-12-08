@@ -8,6 +8,7 @@ use OSC\Helper\ResourceFetcher;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\CommandLine;
 
 /** Messages never show the credentials of a URL, whichever command or helper builds them. */
 #[CoversClass(AbstractCommand::class)]
@@ -33,6 +34,7 @@ class MessageRedactionTest extends TestCase
             {
             }
         };
+        CommandLine::parse($command, ['test:redaction']);
         try {
             $url = 'https://user:secret@example.org/a.zip';
             $command->note("note {$url}");

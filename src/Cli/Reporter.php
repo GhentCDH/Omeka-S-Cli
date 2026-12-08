@@ -9,12 +9,18 @@ use OSC\Helper\UrlCredentials;
  * Messages for the user, filtered by verbosity and written to their own stream (stderr), so they
  * never mix with the data a command prints on stdout.
  *
- * Verbosity tiers: what each message needs to be shown.
+ * Verbosity levels (one scale for every command; the Application computes the level from -q, -v and
+ * --verbosity) and the methods that print at each, a level printing everything below it too:
  *
- * - quiet:    nothing but errors
- * - outcomes: also warnings, outcomes (success) and structural notes/sections
- * - detail:   also the info detail (why/where: selected versions, download urls, ...)
- * - debug:    also debug output
+ * - 0 QUIET:    error() (always printed)
+ * - 1 OUTCOMES: warning(), success(), note(), section(), heading()
+ * - 2 DETAIL:   info(): why/where (selected versions, download urls, ...); every command's default level
+ * - 3 VERBOSE:  info() of a nested command (-v)
+ * - 4 DEBUG:    debug() (-vv)
+ *
+ * A nested command is one another command runs (blueprint:deploy's sub-commands, in process or in a
+ * child process): its outcomes show like its parent's, its detail only from VERBOSE, so the parent's
+ * default output stays an overview.
  *
  * Every message hides the credentials of a URL (UrlCredentials::redact()).
  *
@@ -27,7 +33,8 @@ class Reporter
     public const QUIET = 0;
     public const OUTCOMES = 1;
     public const DETAIL = 2;
-    public const DEBUG = 3;
+    public const VERBOSE = 3;
+    public const DEBUG = 4;
 
     /** Dim in the terminal's own foreground colour (adhocore's 'comment' is dim white, unreadable on light backgrounds). */
     private const DIM = ['fg' => 39, 'mod' => 2];
@@ -35,12 +42,14 @@ class Reporter
     private static ?Writer $stderrWriter = null;
 
     /**
-     * @param Writer   $writer Where messages go
-     * @param \Closure $level  Closure(): int, the current verbosity tier, read on every message
+     * @param Writer   $writer   Where messages go
+     * @param \Closure $level    Closure(): int, the current verbosity level, read on every message
+     * @param bool     $isNested Whether the messages are a nested command's: its info() needs VERBOSE
      */
     public function __construct(
         private readonly Writer $writer,
         private readonly \Closure $level,
+        private readonly bool $isNested = false,
     ) {
     }
 
@@ -67,7 +76,7 @@ class Reporter
     }
 
     /**
-     * Debug output, only shown with -v. With $work: a step line, see info().
+     * Debug output, only shown with -vv (DEBUG). With $work: a step line, see info().
      *
      * @param string          $message The message (a step without trailing ellipsis)
      * @param \Closure|null   $work    The work of a step
@@ -85,7 +94,8 @@ class Reporter
     }
 
     /**
-     * Detail: why/where something happens (selected versions, download urls, ...).
+     * Detail: why/where something happens (selected versions, download urls, ...), shown at DETAIL, or
+     * at VERBOSE in a nested command.
      *
      * With $work it is a step line: "<message> ... " is printed, $work runs, and the line ends with the
      * done text ('done' unless chosen; a closure gets the result of $work). When $work throws, the
@@ -99,7 +109,7 @@ class Reporter
      */
     public function info(string $message, ?\Closure $work = null, string|\Closure $done = 'done'): mixed
     {
-        return $this->message(self::DETAIL, 'plain', $message, $work, $done);
+        return $this->message($this->isNested ? self::VERBOSE : self::DETAIL, 'plain', $message, $work, $done);
     }
 
     /** A neutral, structural narrative line (e.g. a deploy step), shown at the outcome tier. */

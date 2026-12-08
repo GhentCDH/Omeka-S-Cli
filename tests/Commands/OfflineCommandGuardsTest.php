@@ -29,21 +29,14 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(OfflineException::class)]
 class OfflineCommandGuardsTest extends TestCase
 {
-    private string|false $saved;
-
     protected function setUp(): void
     {
-        $this->saved = getenv(Offline::ENV);
-        Offline::enable();
+        Offline::setEnabled(true);
     }
 
     protected function tearDown(): void
     {
-        putenv(Offline::ENV);
-        unset($_ENV[Offline::ENV]);
-        if ($this->saved !== false) {
-            putenv(Offline::ENV . '=' . $this->saved);
-        }
+        Offline::setEnabled(false);
     }
 
     public function testCoreDownloadWithoutAVersionFailsBeforeTouchingTheDestination(): void

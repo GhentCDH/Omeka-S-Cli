@@ -58,7 +58,7 @@ class AbstractRepositoryTest extends TestCase
     public function testARepositoryIgnoresOfflineMode(): void
     {
         // offline mode is a use-case policy: the commands decide, repositories just fetch
-        Offline::enable();
+        Offline::setEnabled(true);
         $repository = new FakeRepository(entries: [new \stdClass()]);
 
         $this->assertCount(1, $repository->list());

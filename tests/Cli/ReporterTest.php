@@ -50,6 +50,41 @@ class ReporterTest extends TestCase
         return (string) file_get_contents($this->file);
     }
 
+    public function testDebugIsNotShownAtVerbose(): void
+    {
+        $this->level = Reporter::VERBOSE;
+        $reporter = $this->reporter();
+        $reporter->info('detail');
+        $reporter->debug('trace');
+        $this->assertStringContainsString('detail', $this->written());
+        $this->assertStringNotContainsString('trace', $this->written());
+    }
+
+    public function testANestedSubCommandsDetailNeedsVerbose(): void
+    {
+        $reporter = new Reporter(new Writer($this->file), fn (): int => $this->level, isNested: true);
+        $this->level = Reporter::DETAIL;
+        $reporter->note('n');
+        $reporter->success('s');
+        $reporter->warning('w');
+        $reporter->section('S');
+        $reporter->info('hidden detail');
+        $this->assertStringNotContainsString('hidden detail', $this->written());
+        foreach (['n', 's', 'w', 'S'] as $text) {
+            $this->assertStringContainsString($text, $this->written());
+        }
+
+        $this->level = Reporter::VERBOSE;
+        $reporter->info('shown detail');
+        $reporter->debug('trace');
+        $this->assertStringContainsString('shown detail', $this->written());
+        $this->assertStringNotContainsString('trace', $this->written());
+
+        $this->level = Reporter::DEBUG;
+        $reporter->debug('trace');
+        $this->assertStringContainsString('trace', $this->written());
+    }
+
     public static function tiers(): array
     {
         return [

@@ -1,7 +1,9 @@
 <?php
 namespace Tests\Commands;
 
-use Ahc\Cli\Application;
+use LogicException;
+use OSC\Cli\Application;
+use OSC\Cli\Interactor;
 use OSC\Cli\Reporter;
 use OSC\Commands\AbstractCommand;
 use OSC\Helper\Path;
@@ -10,8 +12,9 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Tests\Omeka\FakeOmekaDir;
+use Tests\Support\CommandLine;
 
-/** Each command resolves Omeka S through its own OmekaContext, built from its current --base-path. */
+/** Each command resolves Omeka S through its own OmekaContext, built from the Application's --base-path. */
 #[CoversClass(AbstractCommand::class)]
 #[UsesClass(OmekaContext::class)]
 #[UsesClass(Reporter::class)]
@@ -25,40 +28,50 @@ class OmekaContextPassThroughTest extends TestCase
         $this->removeFakeOmekaDirs();
     }
 
-    private function command(): AbstractCommand
+    private function command(string $name = 'test:context'): AbstractCommand
     {
-        return new class ('test:context') extends AbstractCommand {
+        return new class ($name) extends AbstractCommand {
             public function execute(): void
             {
             }
+
+            public function sub(string $name): AbstractCommand
+            {
+                return $this->subCommand($name);
+            }
+
+            /** @return string[] */
+            public function childArguments(array $arguments, array $globalOverrides = []): array
+            {
+                return $this->childProcessArguments($arguments, $globalOverrides);
+            }
         };
+    }
+
+    /** An Application holding test:parent and test:context, its global options parsed from $globals. */
+    private function application(array $globals): Application
+    {
+        $app = new Application('test');
+        $app->io(new Interactor(null, 'php://memory'));
+        $app->add($this->command('test:parent'));
+        $app->add($this->command());
+        $app->globalOptions()->parse(['omeka-s-cli', ...$globals, 'test:parent']);
+        return $app;
     }
 
     public function testTheBasePathOptionIsResolved(): void
     {
         $root = $this->fakeOmekaDir();
-        $command = $this->command();
-        $command->parse(['omeka-s-cli', '--base-path', $root]);
+        $command = CommandLine::parse($this->command(), ['test:context', '--base-path', $root]);
         $this->assertSame($root, $command->resolveOmekaPath());
-    }
-
-    public function testAPrimedBasePathIsResolvedAgain(): void
-    {
-        $a = $this->fakeOmekaDir();
-        $b = $this->fakeOmekaDir();
-        $command = $this->command();
-        $command->primeValue('basePath', $a);
-        $this->assertSame($a, $command->resolveOmekaPath());
-        $command->primeValue('basePath', $b);
-        $this->assertSame($b, $command->resolveOmekaPath());
     }
 
     public function testEachCommandResolvesItsOwnPath(): void
     {
         $a = $this->fakeOmekaDir();
         $b = $this->fakeOmekaDir();
-        $first = $this->command()->primeValue('basePath', $a);
-        $second = $this->command()->primeValue('basePath', $b);
+        $first = CommandLine::parse($this->command(), ['test:context', '-b', $a]);
+        $second = CommandLine::parse($this->command(), ['test:context', '-b', $b]);
         $this->assertSame($a, $first->resolveOmekaPath());
         $this->assertSame($b, $second->resolveOmekaPath());
     }
@@ -66,19 +79,7 @@ class OmekaContextPassThroughTest extends TestCase
     public function testASubCommandWorksOnTheSameOmekaSAtTheSameVerbosity(): void
     {
         $there = $this->fakeOmekaDir();
-        $app = new Application('test');
-        $parent = new class ('test:parent') extends AbstractCommand {
-            public function sub(string $name): AbstractCommand
-            {
-                return $this->subCommand($name);
-            }
-            public function execute(): void
-            {
-            }
-        };
-        $app->add($parent);
-        $app->add($this->command());
-        $parent->primeValue('basePath', $there)->primeValue('verbosity', AbstractCommand::VERBOSITY_QUIET);
+        $parent = $this->application(['-b', $there, '-q'])->commands()['test:parent'];
 
         $sub = $parent->sub('test:context');
 
@@ -88,25 +89,53 @@ class OmekaContextPassThroughTest extends TestCase
 
     public function testAMissingSubCommandIsAnError(): void
     {
-        $app = new Application('test');
-        $parent = new class ('test:parent') extends AbstractCommand {
-            public function sub(string $name): AbstractCommand
-            {
-                return $this->subCommand($name);
-            }
-            public function execute(): void
-            {
-            }
-        };
-        $app->add($parent);
+        $parent = $this->application([])->commands()['test:parent'];
         $this->expectExceptionMessage("Required command 'module:nope' is not available.");
         $parent->sub('module:nope');
     }
 
+    public function testAChildProcessGetsTheGlobalOptions(): void
+    {
+        $there = $this->fakeOmekaDir();
+        $parent = $this->application(['-b', $there, '--debug', '--color', 'never', '--offline', '-q'])
+            ->commands()['test:parent'];
+
+        $arguments = $parent->childArguments(['module:upgrade', 'Common']);
+
+        $this->assertSame(['module:upgrade', 'Common'], array_slice($arguments, 0, 2));
+        $tail = implode(' ', array_slice($arguments, 2));
+        foreach (["--base-path {$there}", '--color never', '--debug', '--offline', '--quiet'] as $expected) {
+            $this->assertStringContainsString($expected, $tail);
+        }
+        $this->assertStringNotContainsString('--nested', $tail);
+        $this->assertContains('--nested', $parent->childArguments(['module:upgrade', 'Common'], ['nested' => true]));
+    }
+
+    public function testAChildProcessGetsTheResolvedBasePath(): void
+    {
+        // without -b, the child is told where this command found Omeka S
+        $there = $this->fakeOmekaDir();
+        $parent = $this->application([])->commands()['test:parent'];
+        $chdir = getcwd();
+        chdir($there);
+        try {
+            $arguments = $parent->childArguments(['module:upgrade', 'Common']);
+        } finally {
+            chdir($chdir);
+        }
+        $this->assertSame(['--base-path', $there], array_slice($arguments, 2, 2));
+    }
+
+    public function testAnUnboundCommandSaysSo(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Command 'test:context' is not added to an application.");
+        $this->command()->verbosity();
+    }
+
     public function testAnInvalidBasePathFailsHasOmekaInstance(): void
     {
-        $command = $this->command();
-        $command->parse(['omeka-s-cli', '--base-path', $this->emptyTempDir() . '/nope']);
+        $command = CommandLine::parse($this->command(), ['test:context', '--base-path', $this->emptyTempDir() . '/nope']);
         $this->expectExceptionMessage('The provided base path does not exist.');
         $command->hasOmekaInstance();
     }

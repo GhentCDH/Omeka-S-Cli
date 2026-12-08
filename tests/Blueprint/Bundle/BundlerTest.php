@@ -258,15 +258,14 @@ class BundlerTest extends TestCase
 
     public function testOfflineABlueprintWithoutAnOmekaVersionAsksForOne(): void
     {
-        Offline::enable();
+        Offline::setEnabled(true);
         try {
             $this->bundler([], fn() => '4.1.1')->bundle(new Blueprint([]), "{$this->dir}/out");
             $this->fail('bundle() should not look up the latest Omeka S version offline');
         } catch (OfflineException $e) {
             $this->assertStringContainsString('Set preferredVersions.omeka in the blueprint', $e->getMessage());
         } finally {
-            putenv(Offline::ENV);
-            unset($_ENV[Offline::ENV]);
+            Offline::setEnabled(false);
         }
     }
 

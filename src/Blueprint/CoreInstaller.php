@@ -83,8 +83,7 @@ class CoreInstaller
         // 4. install the core (in-process, empty database)
         $install = $blueprint->install();
         $this->reporter->note('Installing Omeka S core ...');
-        $this->runSubcommand('core:install', function ($c) use ($install, $admin, $targetPath) {
-            $c->primeValue('basePath', $targetPath);
+        $this->runSubcommand('core:install', function ($c) use ($install, $admin) {
             $c->execute(
                 (string) ($install['title'] ?? 'Omeka S'),
                 (string) ($install['timezone'] ?? 'UTC'),
@@ -188,7 +187,6 @@ class CoreInstaller
         if (!$cmd instanceof AbstractCommand) {
             throw new Exception("Required command '{$name}' is not available.");
         }
-        $cmd->primeValue('verbosity', $this->reporter->level());
-        $call($cmd);
+        $call($cmd->nested());
     }
 }

@@ -38,27 +38,14 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Result::class)]
 class AddonResolverTest extends TestCase
 {
-    private string|false $savedOffline;
-
-    protected function setUp(): void
-    {
-        $this->savedOffline = getenv(Offline::ENV);
-        putenv(Offline::ENV);
-        unset($_ENV[Offline::ENV]);
-    }
-
     protected function tearDown(): void
     {
-        putenv(Offline::ENV);
-        unset($_ENV[Offline::ENV]);
-        if ($this->savedOffline !== false) {
-            putenv(Offline::ENV . '=' . $this->savedOffline);
-        }
+        Offline::setEnabled(false);
     }
 
     public function testOfflineARepositoryReferenceIsRefused(): void
     {
-        Offline::enable();
+        Offline::setEnabled(true);
 
         $this->expectException(OfflineException::class);
         $this->expectExceptionMessage("cannot look up 'Common' in the module repositories");
@@ -68,7 +55,7 @@ class AddonResolverTest extends TestCase
 
     public function testOfflineAZipOrGitSourceStillResolves(): void
     {
-        Offline::enable();
+        Offline::setEnabled(true);
 
         $zip = $this->resolver(null)->resolve($this->ref('https://example.org/Mapping-2.1.0.zip'), $this->noLookup());
         $git = $this->resolver(null)->resolve($this->ref('gh:omeka-s-modules/Mapping#v2.1.0'), $this->noLookup());

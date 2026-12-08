@@ -15,9 +15,6 @@ class DownloadCommand extends AbstractBlueprintCommand
     /** All phases, in download order. */
     private const PHASES = ['core', 'modules', 'themes', 'files'];
 
-    /** A download shows outcomes by default; -v adds the sub-commands' detail, -vv debug output. */
-    protected const DEFAULT_VERBOSITY = self::VERBOSITY_OUTCOMES;
-
     public function __construct()
     {
         parent::__construct('blueprint:download', "Download a blueprint's core, modules, themes and files without installing them");
@@ -57,7 +54,7 @@ class DownloadCommand extends AbstractBlueprintCommand
         // the core phase downloads into --base-path, which need not exist yet
         $targetPath = null;
         if (!in_array('core', $skipPhases, true)) {
-            $basePath = $this->values()['basePath'] ?? null;
+            $basePath = $this->basePath();
             if (!$basePath) {
                 throw new Exception(
                     'The core phase needs --base-path (where Omeka S is or will be downloaded). '
