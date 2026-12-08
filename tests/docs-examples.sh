@@ -60,6 +60,7 @@ SCRIPTS=(
     "fresh:core"
     "usage"
     "modules"
+    "extensions"
     "themes"
     "users"
     "sites"
