@@ -136,7 +136,7 @@ class Application extends \Ahc\Cli\Application
         $this->applyProcessSettings();
 
         if ($this->isExtensionName($rest[1] ?? null)) {
-            $this->addExtensionCommands();
+            $this->reportExtensionWarnings($this->addExtensionCommands());
         }
 
         return parent::handle($rest);
@@ -168,22 +168,31 @@ class Application extends \Ahc\Cli\Application
     }
 
     /**
-     * Add the extension commands of this run's Omeka S, once, and report the ones left out (stderr, at this
-     * run's verbosity). Nothing happens with --skip-extensions: Omeka S is not even looked for.
+     * Add the extension commands of this run's Omeka S, once. Nothing happens with --skip-extensions:
+     * Omeka S is not even looked for.
+     *
+     * @return string[] The warnings about the commands left out, for the caller to report when it suits it
      */
-    private function addExtensionCommands(): void
+    private function addExtensionCommands(): array
     {
         if ($this->extensionLoader !== null || $this->globalOptions->value('skipExtensions')) {
-            return;
+            return [];
         }
         $this->extensionLoader = $this->newExtensionLoader($this->globalOptions->value('basePath'));
         $found = $this->extensionLoader->load(array_keys($this->commands()), $this->globalOptions->flags());
         foreach ($found?->commands() ?? [] as $command) {
             $this->add($command);
         }
+        return $found?->warnings() ?? [];
+    }
 
+    /**
+     * @param string[] $warnings Shown on stderr at this run's verbosity
+     */
+    private function reportExtensionWarnings(array $warnings): void
+    {
         $reporter = new Reporter($this->messageWriter(), fn (): int => $this->verbosity());
-        foreach ($found?->warnings() ?? [] as $warning) {
+        foreach ($warnings as $warning) {
             $reporter->warning($warning);
         }
     }
@@ -252,9 +261,13 @@ class Application extends \Ahc\Cli\Application
         }
     }
 
-    /** The command list, then the global options once. */
+    /**
+     * The command list (with the extension commands, best effort: when they can't be loaded, the built-in
+     * list), then the global options once, then the warnings about extension commands left out.
+     */
     public function showDefaultHelp(): mixed
     {
+        $extensionWarnings = $this->addExtensionCommands();
         $writer = $this->io()->writer();
         if ($this->logo) {
             $writer->logo($this->logo, true);
@@ -262,6 +275,7 @@ class Application extends \Ahc\Cli\Application
         $this->outputHelper()
             ->showCommandsHelp($this->commands(), "{$this->name}, " . t('version') . " {$this->version}")
             ->showGlobalOptionsHelp($this->globalOptions, $this->commands['__default__'], t('Run `<command> --help` for specific help'));
+        $this->reportExtensionWarnings($extensionWarnings);
 
         return ($this->onExit)();
     }

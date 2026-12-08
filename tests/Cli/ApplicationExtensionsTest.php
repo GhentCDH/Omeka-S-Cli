@@ -255,4 +255,62 @@ class ApplicationExtensionsTest extends TestCase
         $this->assertStringNotContainsString('Module Demo', $this->data());
         $this->assertStringContainsString('Module Demo: Missing\Klass is left out', $this->messages());
     }
+
+    public static function listLines(): array
+    {
+        return [
+            'no arguments' => [[]],
+            '--help' => [['--help']],
+        ];
+    }
+
+    #[DataProvider('listLines')]
+    public function testTheListShowsExtensionCommands(array $line): void
+    {
+        $this->app()->handle(['omeka-s-cli', ...$line]);
+        $this->assertStringContainsString('module:list', $this->data());
+        $this->assertStringContainsString('demo:list', $this->data());
+    }
+
+    public function testTheListFallsBackSilently(): void
+    {
+        $this->app(isInstalled: false)->handle(['omeka-s-cli']);
+        $this->assertStringContainsString('module:list', $this->data());
+        $this->assertSame('', $this->messages());
+    }
+
+    public function testTheListHonoursTheOptOut(): void
+    {
+        $app = $this->app();
+        $app->handle(['omeka-s-cli', '--skip-extensions']);
+        $this->assertSame([], $app->basePaths);
+        $this->assertStringNotContainsString('demo:list', $this->data());
+    }
+
+    public function testABuiltInsHelpNeverDiscovers(): void
+    {
+        $app = $this->app();
+        $app->handle(['omeka-s-cli', 'module:list', '--help']);
+        $this->assertSame([], $app->basePaths);
+    }
+
+    public function testTheListPrintsWarnings(): void
+    {
+        $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]])->handle(['omeka-s-cli']);
+        $this->assertStringContainsString('Module Demo: Missing\Klass is left out: the class does not exist', $this->messages());
+    }
+
+    public function testTheListPrintsNoWarningsWhenQuiet(): void
+    {
+        $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]])->handle(['omeka-s-cli', '-q']);
+        $this->assertSame('', $this->messages());
+    }
+
+    public function testTheListUsesTheBasePath(): void
+    {
+        $app = $this->app();
+        $app->handle(['omeka-s-cli', '-b', '/srv/o']);
+        $this->assertSame(['/srv/o'], $app->basePaths);
+        $this->assertStringContainsString('demo:list', $this->data());
+    }
 }
