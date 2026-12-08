@@ -3,6 +3,7 @@
 namespace OSC\Cli\Extension;
 
 use Ahc\Cli\Exception as AdhocoreException;
+use OSC\Cli\PlainOption;
 use OSC\Commands\AbstractCommand;
 use OSC\Extension\Command;
 
@@ -119,7 +120,7 @@ class ExtensionCommandAdapter extends AbstractCommand
         if ($flags === '') {
             throw new \InvalidArgumentException("{$class}: option '{$raw}' has no flag.");
         }
-        $option = new ExtensionOption($flags);
+        $option = new PlainOption($flags);
         if (str_contains($raw, '...')) {
             $repeating = '[' . ltrim($option->long(), '-') . '...]';
             throw new \InvalidArgumentException("{$class}: option '{$raw}' takes one value; only an argument can repeat, e.g. '{$repeating}'.");
@@ -135,9 +136,9 @@ class ExtensionCommandAdapter extends AbstractCommand
             // help shows no value after the flags: the placeholder leads the description instead
             $placeholder = implode(' ', array_filter($words, fn ($word) => !str_starts_with($word, '-')));
             $this->register($takesValue
-                ? (new ExtensionOption($flags, trim("{$placeholder} {$description}")))->shownDefault($default)
+                ? (new PlainOption($flags, trim("{$placeholder} {$description}")))->shownDefault($default)
                 // the switch is true when given; a bool keeps the parser from taking the next word
-                : new ExtensionOption($flags, $description, false, fn () => true));
+                : new PlainOption($flags, $description, false, fn () => true));
         } catch (AdhocoreException $e) {
             throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
         }

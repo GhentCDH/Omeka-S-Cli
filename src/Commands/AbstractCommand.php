@@ -10,6 +10,7 @@ use Ahc\Cli\Input\Command;
 use Ahc\Cli\Output\Writer;
 use LogicException;
 use OSC\Cli\Application;
+use OSC\Cli\HelpWriter;
 use OSC\Cli\Output;
 use OSC\Cli\Reporter;
 use OSC\Extension\OutputFormat;
@@ -22,6 +23,8 @@ use OSC\Omeka\OmekaDotOrgApi;
 use OSC\Omeka\OmekaInstance;
 use OSC\Omeka\OmekaContext;
 use Throwable;
+
+use function Ahc\Cli\t;
 
 abstract class AbstractCommand extends Command
 {
@@ -79,6 +82,39 @@ abstract class AbstractCommand extends Command
         $this->unset('verbosity');
 
         return $this;
+    }
+
+    /**
+     * adhocore's help, with the command's own options under "Options" and the options every command
+     * shares (the Application's, -h and -V) under "Global options".
+     *
+     * A copy of adhocore's showDefaultHelp(), not a call to it: the parent prints all options, the legend
+     * and the usage examples, then emits '_exit' (exit() in production), so nothing can follow it.
+     */
+    public function showDefaultHelp(): mixed
+    {
+        $io = $this->io();
+        $app = $this->app();
+        if (($logo = $this->logo()) || ($app && ($logo = $app->logo()) && $app->getDefaultCommand() === $this->name())) {
+            $io->logo($logo, true);
+        }
+        $io->help_header(t('Command') . " {$this->name()}, " . t('version') . " {$this->_version}", true)->eol();
+        $io->help_summary($this->desc(), true)->eol();
+        $io->help_text(t('Usage') . ': ')->help_example("{$this->name()} " . t('[OPTIONS...] [ARGUMENTS...]'), true);
+
+        $help = new HelpWriter($io->writer());
+        $ownOptions = array_diff_key($this->allOptions(), ['help' => true, 'version' => true]);
+        $help->showArgumentsHelp($this->allArguments());
+        if ($app === null) {
+            $help->showOptionsHelp($this->allOptions(), '', HelpWriter::legend());
+        } else {
+            $help->showOptionsHelp($ownOptions)->showGlobalOptionsHelp($app->globalOptions(), $this, HelpWriter::legend());
+        }
+        if ($this->_usage) {
+            $help->showUsage($this->_usage);
+        }
+
+        return $this->emit('_exit', 0);
     }
 
     /**

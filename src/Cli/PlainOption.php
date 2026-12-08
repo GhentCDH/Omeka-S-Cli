@@ -1,18 +1,19 @@
 <?php
 
-namespace OSC\Cli\Extension;
+namespace OSC\Cli;
 
 use Ahc\Cli\Input\Option;
 
 /**
- * An extension command's option, built from its flags only ('-l --level'). Unlike adhocore's Option,
- * 'no-' and 'with-' are plain words: '--no-cache' is the switch noCache, true when given (adhocore
- * would name it cache, invert it, and strip 'no-' even inside a word: '--know-how' → kow-how).
+ * An option adhocore takes as written, built from its flags only ('-l --level'): an extension command's
+ * option, and a global option as help shows it. Unlike adhocore's Option, 'no-' and 'with-' are plain
+ * words: '--no-cache' is the switch noCache, true when given (adhocore would name it cache, invert it,
+ * and strip 'no-' even inside a word: '--know-how' → kow-how).
  *
- * A value option is registered without the extension's default (adhocore's value is null when the
+ * A value option of an extension is registered without its default (adhocore's value is null when the
  * option is not given); shownDefault() puts the declared one back in --help.
  */
-final class ExtensionOption extends Option
+final class PlainOption extends Option
 {
     private mixed $shownDefault = null;
 

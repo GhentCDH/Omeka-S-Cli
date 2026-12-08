@@ -9,7 +9,7 @@ use OSC\Cli\Extension\ExtensionCommandAdapter;
 use OSC\Cli\Extension\ExtensionContext;
 use OSC\Cli\Extension\ExtensionDefinition;
 use OSC\Cli\Extension\ExtensionInput;
-use OSC\Cli\Extension\ExtensionOption;
+use OSC\Cli\PlainOption;
 use OSC\Cli\Extension\ExtensionReporter;
 use OSC\Cli\Interactor;
 use OSC\Extension\Command;
@@ -51,7 +51,7 @@ final class FakeExtension implements Command
 #[CoversClass(ExtensionContext::class)]
 #[CoversClass(ExtensionInput::class)]
 #[CoversClass(ExtensionReporter::class)]
-#[CoversClass(ExtensionOption::class)]
+#[CoversClass(PlainOption::class)]
 class ExtensionCommandAdapterTest extends TestCase
 {
     private string $messages;

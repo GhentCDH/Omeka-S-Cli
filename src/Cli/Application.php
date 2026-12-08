@@ -10,6 +10,8 @@ use OSC\Manager\AbstractManager;
 use Throwable;
 use OSC\Helper\UrlCredentials;
 
+use function Ahc\Cli\t;
+
 class Application extends \Ahc\Cli\Application
 {
     /** The options every command shares: declared here, taken out of argv before a command is chosen. */
@@ -159,6 +161,25 @@ class Application extends \Ahc\Cli\Application
         foreach ($warnings as $warning) {
             $command->warning($warning);
         }
+    }
+
+    /** The command list, then the global options once. */
+    public function showDefaultHelp(): mixed
+    {
+        $writer = $this->io()->writer();
+        if ($this->logo) {
+            $writer->logo($this->logo, true);
+        }
+        $this->outputHelper()
+            ->showCommandsHelp($this->commands(), "{$this->name}, " . t('version') . " {$this->version}")
+            ->showGlobalOptionsHelp($this->globalOptions, $this->commands['__default__'], t('Run `<command> --help` for specific help'));
+
+        return ($this->onExit)();
+    }
+
+    protected function outputHelper(): HelpWriter
+    {
+        return new HelpWriter($this->io()->writer());
     }
 
     protected function onError(Throwable $e, int $exitCode): void {

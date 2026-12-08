@@ -6,7 +6,8 @@
  * The reference (synopsis, arguments, options, defaults) is read from the command definitions, so it
  * can never drift from the code. Each command gets a markdown fragment that the hand-written pages in
  * docs/ embed with a snippet include (`--8<-- "build/docs/commands/module-download.md"`); the options
- * every command shares are written once, to build/docs/global-options.md.
+ * every command shares (the Application's global options, plus -h and -V) are written once, to
+ * build/docs/global-options.md.
  *
  * The script also checks coverage: every registered command must be included by some page in docs/,
  * so a new command without documentation fails the docs build.
@@ -21,6 +22,9 @@ use Ahc\Cli\Input\Argument;
 use Ahc\Cli\Input\Command;
 use Ahc\Cli\Input\Option;
 use Ahc\Cli\Input\Parameter;
+use OSC\Cli\Application;
+use OSC\Cli\GlobalOption;
+use OSC\Cli\HelpWriter;
 
 const OSC_DOCS_DIR = __DIR__ . '/../docs';
 const OSC_REFERENCE_DIR = __DIR__ . '/../build/docs';
@@ -93,12 +97,15 @@ function osc_cell(string $text): string
     return str_replace(['|', "\n"], ['\|', ' '], $text);
 }
 
+const OSC_OPTIONS_HEADER = ['| Option | Description | Default |', '| --- | --- | --- |'];
+
 /**
  * @param Option[] $options
+ * @return string[] One table row per option
  */
-function osc_options_table(Command $command, array $options): string
+function osc_option_rows(Command $command, array $options): array
 {
-    $rows = ["| Option | Description | Default |", "| --- | --- | --- |"];
+    $rows = [];
     foreach ($options as $option) {
         $rows[] = sprintf(
             '| %s | %s | %s |',
@@ -108,19 +115,57 @@ function osc_options_table(Command $command, array $options): string
         );
     }
 
-    return implode("\n", $rows) . "\n";
+    return $rows;
 }
 
 /**
- * @param string[] $globalOptionNames
+ * @param Option[] $options
  */
-function osc_command_fragment(Command $command, array $globalOptionNames): string
+function osc_options_table(Command $command, array $options): string
+{
+    return implode("\n", [...OSC_OPTIONS_HEADER, ...osc_option_rows($command, $options)]) . "\n";
+}
+
+/** The options every command declares itself in adhocore, documented with the global options. */
+const OSC_SHARED_OPTION_NAMES = ['help', 'version'];
+
+/**
+ * The global options table: the Application's visible global options, then the shared -h and -V.
+ *
+ * @param GlobalOption[] $globalOptions
+ */
+function osc_global_options_table(array $globalOptions, Command $command): string
+{
+    $help = new HelpWriter();
+    $rows = OSC_OPTIONS_HEADER;
+    foreach ($globalOptions as $option) {
+        if ($option->isHidden()) {
+            continue;
+        }
+        $label = implode(', ', array_map(fn ($flag) => "`{$flag}`", $option->flags()));
+        if ($option->takesValue()) {
+            $label = rtrim($label, '`') . " {$option->placeholder()}`";
+        }
+        $default = $option->takesValue() && $option->default() !== null ? "`{$option->default()}`" : '';
+        $rows[] = sprintf(
+            '| %s | %s | %s |',
+            $label,
+            osc_cell(trim($option->description() . ' ' . $help->environmentNote($option))),
+            $default
+        );
+    }
+    $shared = array_intersect_key($command->allOptions(), array_flip(OSC_SHARED_OPTION_NAMES));
+
+    return implode("\n", [...$rows, ...osc_option_rows($command, $shared)]) . "\n";
+}
+
+function osc_command_fragment(Command $command): string
 {
     $arguments = $command->allArguments();
-    // the global options are documented once; options for internal use are not documented
+    // -h and -V are documented with the global options; options for internal use are not documented
     $options = array_filter(
         $command->allOptions(),
-        fn (Option $option) => !in_array($option->name(), $globalOptionNames, true)
+        fn (Option $option) => !in_array($option->name(), OSC_SHARED_OPTION_NAMES, true)
             && !str_starts_with($option->desc(), 'Internal:')
     );
 
@@ -153,14 +198,11 @@ function osc_command_fragment(Command $command, array $globalOptionNames): strin
 /** @var Command[] $commands */
 $commands = require __DIR__ . '/../src/Commands/Index.php';
 
-// the global options are the ones every command has
-$globalOptions = null;
+// the Application owns the global options (and refuses a command declaring one of their flags)
+$application = new Application('omeka-s-cli');
 foreach ($commands as $command) {
-    $globalOptions = $globalOptions === null
-        ? $command->allOptions()
-        : array_intersect_key($globalOptions, $command->allOptions());
+    $application->add($command);
 }
-$globalOptionNames = array_map(fn (Option $option) => $option->name(), $globalOptions);
 
 if (!is_dir(OSC_REFERENCE_DIR . '/commands') && !mkdir(OSC_REFERENCE_DIR . '/commands', 0775, true)) {
     fwrite(STDERR, "Could not create " . OSC_REFERENCE_DIR . "/commands\n");
@@ -182,9 +224,9 @@ foreach (glob(OSC_REFERENCE_DIR . '/commands/*.md') as $stale) {
     }
 }
 
-osc_write(OSC_REFERENCE_DIR . '/global-options.md', osc_options_table(reset($commands), $globalOptions));
+osc_write(OSC_REFERENCE_DIR . '/global-options.md', osc_global_options_table($application->globalOptions()->options(), reset($commands)));
 foreach ($commands as $command) {
-    osc_write(__DIR__ . '/../' . osc_reference_path($command->name()), osc_command_fragment($command, $globalOptionNames));
+    osc_write(__DIR__ . '/../' . osc_reference_path($command->name()), osc_command_fragment($command));
 }
 
 // coverage: every command must be included by a page
