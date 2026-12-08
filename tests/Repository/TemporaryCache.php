@@ -10,15 +10,13 @@ use ReflectionProperty;
 trait TemporaryCache
 {
     private string $cacheDir;
-    private string|false $savedOffline;
 
     protected function setUpTemporaryCache(): void
     {
         $this->cacheDir = sys_get_temp_dir() . '/osc-test-cache-' . uniqid();
         (new ReflectionProperty(Cache::class, 'cache'))->setValue(null, new FileCache($this->cacheDir, 3600));
 
-        $this->savedOffline = getenv(Offline::ENV);
-        self::unsetOffline();
+        Offline::setEnabled(false);
     }
 
     protected function tearDownTemporaryCache(): void
@@ -28,15 +26,6 @@ trait TemporaryCache
             exec('rm -rf ' . escapeshellarg($this->cacheDir));
         }
 
-        self::unsetOffline();
-        if ($this->savedOffline !== false) {
-            putenv(Offline::ENV . '=' . $this->savedOffline);
-        }
-    }
-
-    private static function unsetOffline(): void
-    {
-        putenv(Offline::ENV);
-        unset($_ENV[Offline::ENV]);
+        Offline::setEnabled(false);
     }
 }

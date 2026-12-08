@@ -17,6 +17,7 @@ use OSC\Helper\Config\MediaConfig;
 use OSC\Downloader\ZipDownloader;
 use OSC\Helper\Path;
 use OSC\Helper\ResourceFetcher;
+use OSC\Omeka\ModuleApi;
 use OSC\Omeka\OmekaInstance;
 use OSC\Omeka\SiteApi;
 use OSC\Resource\PortableJsonLd;
@@ -558,7 +559,7 @@ class BlueprintApplierTest extends TestCase
             'item-set:import' => $this->fakeImportCommand('item-set:import', fn(array $config) => $onImport('item set', $config)),
             'item:import' => $this->fakeImportCommand('item:import', fn(array $config) => $onImport('item', $config)),
         ];
-        $app = $this->createMock(\Ahc\Cli\Application::class);
+        $app = $this->createMock(\OSC\Cli\Application::class);
         $app->method('commands')->willReturn($commands);
         $command = $this->createMock(AbstractCommand::class);
         $command->method('app')->willReturn($app);
@@ -584,20 +585,38 @@ class BlueprintApplierTest extends TestCase
         };
     }
 
-    public function testSubCommandsRunAtTheDeployVerbosity(): void
+    public function testTheCommandsTheApplierRunsAreNested(): void
     {
         $import = $this->fakeImportCommand('item:import', fn() => null);
-        $reporter = $this->createStub(Reporter::class);
-        $reporter->method('level')->willReturn(Reporter::QUIET);
-
         $this->applyContent(
             ['items' => [['title' => 'Mona Lisa']]],
             fn() => null,
             ['item:import' => $import, 'item-set:import' => $this->fakeImportCommand('item-set:import', fn() => null)],
-            $reporter
         );
+        $this->assertTrue($import->isNested());
+    }
 
-        $this->assertSame(0, $import->values()['verbosity']);
+    public function testAModuleStepRunsNestedInAChildProcess(): void
+    {
+        mkdir($this->dir . '/omeka/modules/Common', 0777, true);
+        $command = $this->createMock(AbstractCommand::class);
+        $command->method('resolveOmekaPath')->willReturn($this->dir . '/omeka');
+        $command->method('getBootstrappedOmekaInstance')->willReturn($this->createStub(OmekaInstance::class));
+        $command->expects($this->once())->method('runInNewProcess')
+            ->with(['module:install', 'Common'], ['nested' => true])
+            ->willReturn(0);
+        $moduleApi = $this->createStub(ModuleApi::class);
+        $moduleApi->method('getModule')->willReturn(null);
+
+        $applier = new class ($command, $this->createStub(Reporter::class)) extends BlueprintApplier {
+            public ?ModuleApi $moduleApi = null;
+            protected function newModuleApi(OmekaInstance $instance): ModuleApi
+            {
+                return $this->moduleApi;
+            }
+        };
+        $applier->moduleApi = $moduleApi;
+        $applier->applyModulesAndThemes(new Blueprint(['modules' => ['Common']]));
     }
 
     public function testAContentErrorStopsTheDeployByDefault(): void

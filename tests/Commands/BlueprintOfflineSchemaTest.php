@@ -15,22 +15,9 @@ use ReflectionProperty;
 #[UsesClass(Offline::class)]
 class BlueprintOfflineSchemaTest extends TestCase
 {
-    private string|false $saved;
-
-    protected function setUp(): void
-    {
-        $this->saved = getenv(Offline::ENV);
-        putenv(Offline::ENV);
-        unset($_ENV[Offline::ENV]);
-    }
-
     protected function tearDown(): void
     {
-        putenv(Offline::ENV);
-        unset($_ENV[Offline::ENV]);
-        if ($this->saved !== false) {
-            putenv(Offline::ENV . '=' . $this->saved);
-        }
+        Offline::setEnabled(false);
     }
 
     private static function schemaSource(bool $selfContained): string
@@ -51,7 +38,7 @@ class BlueprintOfflineSchemaTest extends TestCase
 
     public function testOfflineTheBundledSchemaIsUsed(): void
     {
-        Offline::enable();
+        Offline::setEnabled(true);
 
         $this->assertSame(BlueprintValidator::bundledSchemaPath(), self::schemaSource(false));
     }

@@ -219,7 +219,7 @@ class BlueprintApplier
         }
 
         // snapshot current states once, to skip modules already in their target state (cheap re-deploys)
-        $moduleApi = new ModuleApi($this->command->getBootstrappedOmekaInstance());
+        $moduleApi = $this->newModuleApi($this->command->getBootstrappedOmekaInstance());
         foreach ($modules as $module) {
             $name = $module['name'];
             $state = $module['state'];
@@ -251,7 +251,7 @@ class BlueprintApplier
      */
     private function runModuleStep(string $command, string $id): void
     {
-        $exitCode = $this->command->runInNewProcess([$command, $id]);
+        $exitCode = $this->command->runInNewProcess([$command, $id], ['nested' => true]);
         if ($exitCode !== 0) {
             throw new Exception("'{$command} {$id}' failed (exit code {$exitCode}).");
         }
@@ -349,10 +349,7 @@ class BlueprintApplier
 
     private function applyVocabularies(array $vocabularies): void
     {
-        $cmd = $this->command->app()->commands()['vocabulary:import'] ?? null;
-        if (!$cmd instanceof AbstractCommand) {
-            throw new Exception("Required command 'vocabulary:import' is not available.");
-        }
+        $cmd = $this->requireCommand('vocabulary:import');
 
         foreach ($vocabularies as $vocabulary) {
             $label = $vocabulary['label'] ?? $vocabulary['prefix'] ?? '?';
@@ -365,7 +362,6 @@ class BlueprintApplier
             // inline and $import-referenced configs follow one code path. Its `source` was already
             // resolved by the loader against the file that declared it, so no file rules apply again.
             try {
-                $this->propagateContext($cmd);
                 $cmd->execute(VocabularyConfig::fromArray($vocabulary), $this->update);
             } catch (WarningException $e) {
                 // e.g. the vocabulary already exists and --update was not requested
@@ -545,6 +541,12 @@ class BlueprintApplier
         }
     }
 
+    /** A module API on the instance (the seam tests replace). */
+    protected function newModuleApi(OmekaInstance $instance): ModuleApi
+    {
+        return new ModuleApi($instance);
+    }
+
     /** A site API on the instance (the seam tests replace). */
     protected function newSiteApi(OmekaInstance $instance): SiteApi
     {
@@ -685,19 +687,22 @@ class BlueprintApplier
         $this->runCommand($this->requireCommand($name), $call, $catchWarnings);
     }
 
-    /** @throws Exception When the command is not registered */
+    /**
+     * A registered command, marked nested: its detail needs -v, so the deploy's output stays an overview.
+     *
+     * @throws Exception When the command is not registered
+     */
     private function requireCommand(string $name): AbstractCommand
     {
         $cmd = $this->command->app()->commands()[$name] ?? null;
         if (!$cmd instanceof AbstractCommand) {
             throw new Exception("Required command '{$name}' is not available.");
         }
-        return $cmd;
+        return $cmd->nested();
     }
 
     private function runCommand(AbstractCommand $cmd, callable $call, bool $catchWarnings = true): void
     {
-        $this->propagateContext($cmd);
         if (!$catchWarnings) {
             $call($cmd);
             return;
@@ -708,17 +713,6 @@ class BlueprintApplier
             // a non-fatal advisory (e.g. "already exists, use --update"): keep apply idempotent
             $this->reporter->warning($e->getMessage());
         }
-    }
-
-    /**
-     * Hand the invoking command's context to a sub-command run in-process: its verbosity, and the
-     * Omeka S base path (so the sub-command works on the same instance, whatever the working
-     * directory, instead of relying on a path resolved earlier by another command).
-     */
-    private function propagateContext(AbstractCommand $cmd): void
-    {
-        $cmd->primeValue('verbosity', $this->reporter->level());
-        $cmd->primeValue('basePath', $this->command->resolveOmekaPath());
     }
 
     /**

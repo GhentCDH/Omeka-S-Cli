@@ -3,13 +3,14 @@
 namespace OSC\Cli\Extension;
 
 use Ahc\Cli\Exception as AdhocoreException;
+use OSC\Cli\PlainOption;
 use OSC\Commands\AbstractCommand;
 use OSC\Extension\Command;
 
 /**
  * Runs an OSC\Extension\Command as one of our commands: the only place an extension command meets
- * adhocore. It replays the command's definition (with the global options), and on execute() hands the
- * command its own input, our reporter and output, and the installed Omeka S.
+ * adhocore. It replays the command's definition (the global options are the Application's), and on
+ * execute() hands the command its own input, our reporter and output, and the installed Omeka S.
  *
  * Option syntax (the contract's meaning, translated for adhocore, which gets the flags only):
  * - '-f --force' is a switch: true when given, false when not, and never takes the next argument
@@ -24,9 +25,6 @@ use OSC\Extension\Command;
  */
 class ExtensionCommandAdapter extends AbstractCommand
 {
-    /** Flags an extension option may not use besides the registered ones. */
-    private const RESERVED_FLAGS = ['--debug', '--skip-extensions'];
-
     /** @var string[] The extension's argument and option names (camelCase), in declaration order */
     private array $declaredNames = [];
 
@@ -122,7 +120,7 @@ class ExtensionCommandAdapter extends AbstractCommand
         if ($flags === '') {
             throw new \InvalidArgumentException("{$class}: option '{$raw}' has no flag.");
         }
-        $option = new ExtensionOption($flags);
+        $option = new PlainOption($flags);
         if (str_contains($raw, '...')) {
             $repeating = '[' . ltrim($option->long(), '-') . '...]';
             throw new \InvalidArgumentException("{$class}: option '{$raw}' takes one value; only an argument can repeat, e.g. '{$repeating}'.");
@@ -138,9 +136,9 @@ class ExtensionCommandAdapter extends AbstractCommand
             // help shows no value after the flags: the placeholder leads the description instead
             $placeholder = implode(' ', array_filter($words, fn ($word) => !str_starts_with($word, '-')));
             $this->register($takesValue
-                ? (new ExtensionOption($flags, trim("{$placeholder} {$description}")))->shownDefault($default)
+                ? (new PlainOption($flags, trim("{$placeholder} {$description}")))->shownDefault($default)
                 // the switch is true when given; a bool keeps the parser from taking the next word
-                : new ExtensionOption($flags, $description, false, fn () => true));
+                : new PlainOption($flags, $description, false, fn () => true));
         } catch (AdhocoreException $e) {
             throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
         }
@@ -155,10 +153,13 @@ class ExtensionCommandAdapter extends AbstractCommand
         $this->declaredNames[] = $option->attributeName();
     }
 
-    /** @return string[] The short and long flags already registered, plus the reserved ones. */
+    /**
+     * @return string[] The short and long flags this command already registered (a global flag is refused
+     *                  by the Application when the command is added to it)
+     */
     private function takenFlags(): array
     {
-        $flags = self::RESERVED_FLAGS;
+        $flags = [];
         foreach ($this->allOptions() as $registered) {
             $flags[] = $registered->short();
             $flags[] = $registered->long();

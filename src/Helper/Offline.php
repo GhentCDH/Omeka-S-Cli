@@ -8,25 +8,25 @@ use OSC\Exceptions\OfflineException;
  * version API on its own. Sources the user passes (release ZIPs, git, vocabularies, media) are still
  * fetched.
  *
- * Switched on by the global --offline option or the OMEKA_S_CLI_OFFLINE environment variable.
+ * Switched on by the Application from its global option --offline (or the OMEKA_S_CLI_OFFLINE environment
+ * variable, its default): a process-wide policy, so services without a command (AddonResolver, Bundler,
+ * CoreInstaller) can ask it. A child process gets --offline from the Application's global options.
  */
 final class Offline
 {
     public const ENV = 'OMEKA_S_CLI_OFFLINE';
 
-    private const TRUTHY = ['1', 'true', 'yes', 'on'];
+    private static bool $isEnabled = false;
 
     public static function isEnabled(): bool
     {
-        $value = getenv(self::ENV);
-        return $value !== false && in_array(strtolower(trim($value)), self::TRUTHY, true);
+        return self::$isEnabled;
     }
 
-    /** Switch offline mode on, also for child processes (runInNewProcess() inherits the environment). */
-    public static function enable(): void
+    /** Set by the Application from its global options; tests reset it with setEnabled(false). */
+    public static function setEnabled(bool $isEnabled): void
     {
-        putenv(self::ENV . '=1');
-        $_ENV[self::ENV] = '1';
+        self::$isEnabled = $isEnabled;
     }
 
     /**

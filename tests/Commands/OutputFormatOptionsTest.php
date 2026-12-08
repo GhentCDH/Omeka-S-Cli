@@ -7,6 +7,7 @@ use OSC\Extension\OutputFormat;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\CommandLine;
 
 /** A data format option only picks the format; only --quiet silences messages. */
 #[CoversClass(AbstractCommand::class)]
@@ -71,23 +72,20 @@ class OutputFormatOptionsTest extends TestCase
     #[DataProvider('formatFlags')]
     public function testAFormatOptionKeepsTheVerbosity(string $flag): void
     {
-        $command = $this->command();
-        $command->parse(['omeka-s-cli', $flag]);
-        $this->assertSame(AbstractCommand::VERBOSITY_DETAIL, $command->values()['verbosity']);
+        $command = CommandLine::parse($this->command(), ['test:offered', $flag]);
+        $this->assertSame(AbstractCommand::VERBOSITY_DETAIL, $command->verbosity());
     }
 
     public function testConfigModulesEnvKeepsTheVerbosity(): void
     {
-        $command = new ModulesCommand();
-        $command->parse(['omeka-s-cli', '-e']);
+        $command = CommandLine::parse(new ModulesCommand(), ['config:modules', '-e']);
         $this->assertTrue($command->values()['env']);
-        $this->assertSame(AbstractCommand::VERBOSITY_DETAIL, $command->values()['verbosity']);
+        $this->assertSame(AbstractCommand::VERBOSITY_DETAIL, $command->verbosity());
     }
 
     public function testQuietStillSilences(): void
     {
-        $command = $this->command();
-        $command->parse(['omeka-s-cli', '--json', '-q']);
-        $this->assertSame(AbstractCommand::VERBOSITY_QUIET, $command->values()['verbosity']);
+        $command = CommandLine::parse($this->command(), ['test:offered', '--json', '-q']);
+        $this->assertSame(AbstractCommand::VERBOSITY_QUIET, $command->verbosity());
     }
 }

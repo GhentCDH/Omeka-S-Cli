@@ -1,15 +1,17 @@
 <?php
 namespace Tests\Cli\Extension;
 
-use Ahc\Cli\Application;
 use Ahc\Cli\Output\Writer;
+use LogicException;
+use OSC\Cli\Application;
 use OSC\Cli\Colors;
 use OSC\Cli\Extension\ExtensionCommandAdapter;
 use OSC\Cli\Extension\ExtensionContext;
 use OSC\Cli\Extension\ExtensionDefinition;
 use OSC\Cli\Extension\ExtensionInput;
-use OSC\Cli\Extension\ExtensionOption;
+use OSC\Cli\PlainOption;
 use OSC\Cli\Extension\ExtensionReporter;
+use OSC\Cli\Interactor;
 use OSC\Extension\Command;
 use OSC\Extension\Context;
 use OSC\Extension\Definition;
@@ -19,6 +21,7 @@ use OSC\Omeka\OmekaInstance;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\CommandLine;
 
 /** An extension command configured and run through closures; it keeps what execute() got. */
 final class FakeExtension implements Command
@@ -48,7 +51,7 @@ final class FakeExtension implements Command
 #[CoversClass(ExtensionContext::class)]
 #[CoversClass(ExtensionInput::class)]
 #[CoversClass(ExtensionReporter::class)]
-#[CoversClass(ExtensionOption::class)]
+#[CoversClass(PlainOption::class)]
 class ExtensionCommandAdapterTest extends TestCase
 {
     private string $messages;
@@ -126,7 +129,7 @@ class ExtensionCommandAdapterTest extends TestCase
     private function runWith(FakeExtension $extension, array $argv): FakeExtension
     {
         $adapter = $this->adapter($extension);
-        $adapter->parse(['omeka-s-cli', ...$argv]);
+        CommandLine::parse($adapter, [$adapter->name(), ...$argv]);
         $adapter->execute();
         return $extension;
     }
@@ -138,14 +141,6 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->assertSame('demo:list', $adapter->name());
         $this->assertSame('List demos', $adapter->desc());
         $this->assertSame('demo:list<eol>demo:list -j', $adapter->usage());
-    }
-
-    public function testTheGlobalOptionsAreInherited(): void
-    {
-        $adapter = $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')));
-        foreach (['basePath', 'quiet', 'verbosity', 'offline', 'color'] as $name) {
-            $this->assertArrayHasKey($name, $adapter->allOptions());
-        }
     }
 
     public function testArgumentsAndOptionsReachTheInput(): void
@@ -243,7 +238,7 @@ class ExtensionCommandAdapterTest extends TestCase
 
     public static function reservedArgumentNames(): array
     {
-        $names = ['help', 'version', 'verbose', 'verbosity', 'basePath', 'quiet', 'offline', 'color', 'json', 'table', 'csv'];
+        $names = ['help', 'version', 'json', 'table', 'csv'];
         return array_combine($names, array_map(fn ($name) => [$name], $names));
     }
 
@@ -255,6 +250,13 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->expectExceptionMessageMatches('/^' . preg_quote(FakeExtension::class, '/') . ':/');
         $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')
             ->outputFormats(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv)->argument("[{$name}]")));
+    }
+
+    /** A global option is the Application's: its name is free for an argument of the command. */
+    public function testAGlobalOptionNameIsFreeForAnArgument(): void
+    {
+        $input = $this->runWith(new FakeExtension(fn (Definition $d) => $d->name('demo:list')->argument('[quiet]')), ['x', '-q'])->input;
+        $this->assertSame(['quiet' => 'x'], $input->values());
     }
 
     /** A format the command does not offer is not chosen by an argument or option of that name. */
@@ -383,6 +385,7 @@ class ExtensionCommandAdapterTest extends TestCase
     public function testTheExitCodeIsPassedOn(): void
     {
         $app = new Application('test', '0.0.0', fn ($code = 0) => $code);
+        $app->io(new Interactor(null, 'php://memory'));
         $app->add($this->adapter(new FakeExtension(self::fileLevelForce(), fn () => 3)));
         $this->assertSame(3, $app->handle(['omeka-s-cli', 'demo:list', 'a.txt']));
     }
@@ -397,10 +400,6 @@ class ExtensionCommandAdapterTest extends TestCase
     public static function takenFlags(): array
     {
         return [
-            'global short' => ['-b --bucket <b>', '-b', false],
-            'global quiet' => ['-q --quick', '-q', false],
-            'debug' => ['--debug', '--debug', false],
-            'skip extensions' => ['--skip-extensions', '--skip-extensions', false],
             'format flag' => ['-j --jobs', '-j', true],
             'own option' => ['-l --limit <n>', '-l', false],
         ];
@@ -418,6 +417,26 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage(FakeExtension::class . ": option '{$raw}' uses {$flag}, which is already taken.");
         $this->adapter(new FakeExtension($configure));
+    }
+
+    public static function globalFlags(): array
+    {
+        return [
+            'short' => ['-b --bucket <b>', '-b'],
+            'quiet' => ['-q --quick', '-q'],
+            'long' => ['--debug', '--debug'],
+        ];
+    }
+
+    /** A global flag is the Application's: adding a command that declares one is refused. */
+    #[DataProvider('globalFlags')]
+    public function testAGlobalFlagIsRefusedWhenAdded(string $raw, string $flag): void
+    {
+        $adapter = $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')->option($raw)));
+        $app = new Application('test');
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Command 'demo:list' declares {$flag}, a global option.");
+        $app->add($adapter);
     }
 
     public function testAnAdhocoreDefinitionErrorNamesTheClass(): void

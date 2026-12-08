@@ -125,7 +125,7 @@ of the site with the slug `collections`:
 
 `config:import` reads a file (any form in [Refer to files](../usage.md#refer-to-files)), or a local directory (all `*.jsonc` and
 `*.json` files in it, in name order). Preview first with `--dry-run`, which checks the files and the targets but writes nothing; add
-`-v` to see every key:
+`-vv` to see every key:
 
 ```bash
 --8<-- "docs/examples/settings.sh:import-dry-run"
@@ -169,7 +169,7 @@ user) that the file does not contain, so the instance ends up with exactly the s
 !!! warning "Prune with a complete file"
     Pruning with a hand-written `core.setting.jsonc` deletes every core setting it does not list, such
     as the administrator email and the allowed file types. Prune with a file from `config:export`, and
-    check with `--dry-run -v` first: it lists every key it would delete.
+    check with `--dry-run -vv` first: it lists every key it would delete.
 
 ## List the installed modules and themes
 

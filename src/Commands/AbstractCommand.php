@@ -8,8 +8,9 @@ use OSC\Omeka\ThemeApi;
 use Ahc\Cli\Application as App;
 use Ahc\Cli\Input\Command;
 use Ahc\Cli\Output\Writer;
-use OSC\Cli\ColorMode;
-use OSC\Cli\Colors;
+use LogicException;
+use OSC\Cli\Application;
+use OSC\Cli\HelpWriter;
 use OSC\Cli\Output;
 use OSC\Cli\Reporter;
 use OSC\Extension\OutputFormat;
@@ -23,23 +24,16 @@ use OSC\Omeka\OmekaInstance;
 use OSC\Omeka\OmekaContext;
 use Throwable;
 
+use function Ahc\Cli\t;
+
 abstract class AbstractCommand extends Command
 {
-    /**
-     * Verbosity tiers: what each message helper needs to be shown.
-     *
-     * - quiet:    nothing but errors
-     * - outcomes: errors, warnings, outcomes (ok) and structural notes/sections
-     * - detail:   also the info detail (why/where: selected versions, download urls, ...)
-     * - debug:    also debug output
-     */
+    /** Verbosity tiers, see Reporter: what each message helper needs to be shown. */
     public const VERBOSITY_QUIET = Reporter::QUIET;
     public const VERBOSITY_OUTCOMES = Reporter::OUTCOMES;
     public const VERBOSITY_DETAIL = Reporter::DETAIL;
+    public const VERBOSITY_VERBOSE = Reporter::VERBOSE;
     public const VERBOSITY_DEBUG = Reporter::DEBUG;
-
-    /** The verbosity a command runs at without --quiet / -v / --verbosity. */
-    protected const DEFAULT_VERBOSITY = self::VERBOSITY_DETAIL;
 
     protected ModuleRepositoryManager $moduleRepositoryManager;
     protected ThemeRepositoryManager $themeRepositoryManager;
@@ -48,10 +42,12 @@ abstract class AbstractCommand extends Command
     protected array $moduleDependencies = [];
 
     private ?OmekaContext $omekaContext = null;
+
+    /** Whether another command runs this one in this process, see nested(). */
+    private bool $isNested = false;
     private ?ModuleApi $moduleApi = null;
     private ?ThemeApi $themeApi = null;
     private ?SiteApi $siteApi = null;
-    private ?string $omekaContextBasePath = null;
     /** @var OutputFormat[] The formats outputFormats() offered */
     private array $offeredFormats = [];
 
@@ -81,36 +77,85 @@ abstract class AbstractCommand extends Command
     {
         parent::defaults();
 
-        // verbosity: replace the library's '-v, --verbosity' flag by an incrementing '-v --verbose'
-        // and an exact '--verbosity <level>' (used to pass the level on to child processes)
+        // adhocore's '-v, --verbosity' goes: -v, -q, --verbosity and the other options every command
+        // shares are the Application's global options, taken out of argv before a command is chosen
         $this->unset('verbosity');
-        $this->option('-v --verbose', 'Increase verbosity (repeatable, e.g. -vv)')->on(
-            fn () => $this->set('verbosity', ($this->values()['verbosity'] ?? static::DEFAULT_VERBOSITY) + 1) && false
-        );
-        // the no-op handler replaces the library's incrementing 'verbosity' handler (unset() keeps
-        // events), so the given level is stored as is
-        $this->option('--verbosity', 'Verbosity level (0 quiet, 1 outcomes, 2 detail, 3 debug)', 'intval')
-            ->on(fn () => null);
-        $this->set('verbosity', static::DEFAULT_VERBOSITY);
-
-        // add omeka base-path option
-        $this->option('-b --base-path', 'Base path to Omeka S installation', 'strval');
-        $this->option('-q --quiet', 'Suppress info and warning messages', 'boolval')->on([$this, 'beQuiet']);
-        $this->option(
-            '--offline',
-            'Do not contact the module/theme repositories or the Omeka version API (also: ' . Offline::ENV . '=1)',
-            'boolval'
-        )->on(fn () => Offline::enable());
-        // no '<when>': adhocore makes a '<…>' option mandatory (and without a short flag reads a
-        // placeholder as the long name). The handler gets the raw value (null when it is missing, refused
-        // too); the filter checks it again for the stored value
-        $this->option(
-            '--color',
-            'When to use colours: auto (default: when writing to a terminal, unless NO_COLOR is set), always or never',
-            fn ($value) => ColorMode::fromOption($value)->value
-        )->on(fn ($value) => Colors::setMode(ColorMode::fromOption($value)));
 
         return $this;
+    }
+
+    /**
+     * adhocore's help, with the command's own options under "Options" and the options every command
+     * shares (the Application's, -h and -V) under "Global options".
+     *
+     * A copy of adhocore's showDefaultHelp(), not a call to it: the parent prints all options, the legend
+     * and the usage examples, then emits '_exit' (exit() in production), so nothing can follow it.
+     */
+    public function showDefaultHelp(): mixed
+    {
+        $io = $this->io();
+        $app = $this->app();
+        if (($logo = $this->logo()) || ($app && ($logo = $app->logo()) && $app->getDefaultCommand() === $this->name())) {
+            $io->logo($logo, true);
+        }
+        $io->help_header(t('Command') . " {$this->name()}, " . t('version') . " {$this->_version}", true)->eol();
+        $io->help_summary($this->desc(), true)->eol();
+        $io->help_text(t('Usage') . ': ')->help_example("{$this->name()} " . t('[OPTIONS...] [ARGUMENTS...]'), true);
+
+        $help = new HelpWriter($io->writer());
+        $ownOptions = array_diff_key($this->allOptions(), ['help' => true, 'version' => true]);
+        $help->showArgumentsHelp($this->allArguments());
+        if ($app === null) {
+            $help->showOptionsHelp($this->allOptions(), '', HelpWriter::legend());
+        } else {
+            $help->showOptionsHelp($ownOptions)->showGlobalOptionsHelp($app->globalOptions(), $this, HelpWriter::legend());
+        }
+        if ($this->_usage) {
+            $help->showUsage($this->_usage);
+        }
+
+        return $this->emit('_exit', 0);
+    }
+
+    /**
+     * The Application this command was added to (adhocore's app(), narrowed to ours).
+     *
+     * @throws LogicException When an adhocore application that is not ours holds the command
+     */
+    public function app(): ?Application
+    {
+        $app = parent::app();
+        if ($app !== null && !$app instanceof Application) {
+            throw new LogicException("Command '{$this->name()}' is added to an application that is not omeka-s-cli's.");
+        }
+        return $app;
+    }
+
+    /**
+     * The verbosity of this run (the Application's global options).
+     *
+     * @throws LogicException When the command is not added to an application
+     */
+    public function verbosity(): int
+    {
+        return $this->requireApp()->verbosity();
+    }
+
+    /**
+     * The --base-path given for this run, or null.
+     *
+     * @throws LogicException When the command is not added to an application
+     */
+    protected function basePath(): ?string
+    {
+        return $this->requireApp()->globalOptions()->value('basePath');
+    }
+
+    /** @throws LogicException When the command is not added to an application */
+    private function requireApp(): Application
+    {
+        return $this->app()
+            ?? throw new LogicException("Command '{$this->name()}' is not added to an application.");
     }
 
     /**
@@ -198,10 +243,23 @@ abstract class AbstractCommand extends Command
      */
     public function reporter(): Reporter
     {
-        return new Reporter(
-            $this->messageWriter(),
-            fn (): int => (int) ($this->values()['verbosity'] ?? static::DEFAULT_VERBOSITY)
-        );
+        return new Reporter($this->messageWriter(), fn (): int => $this->verbosity(), $this->isNested());
+    }
+
+    /**
+     * Mark this command as run by another command, for the rest of the process: its detail (info())
+     * then needs -v, so the running command's output stays an overview.
+     */
+    public function nested(): static
+    {
+        $this->isNested = true;
+        return $this;
+    }
+
+    /** Whether another command runs this one: marked with nested(), or in a child process started with --nested. */
+    public function isNested(): bool
+    {
+        return $this->isNested || $this->requireApp()->globalOptions()->value('nested');
     }
 
     /** Where messages go (stderr); tests override it. */
@@ -277,10 +335,6 @@ abstract class AbstractCommand extends Command
         $this->output()->raw($text . PHP_EOL);
     }
 
-    public function beQuiet(): void {
-        $this->set('verbosity', self::VERBOSITY_QUIET);
-    }
-
     /**
      * Set a parsed option/argument value from outside the command.
      *
@@ -297,9 +351,8 @@ abstract class AbstractCommand extends Command
     }
 
     /**
-     * Another registered command, to run in this process on the same Omeka S at the same verbosity:
-     * its --base-path and verbosity are primed with this command's, since each command resolves
-     * Omeka S from its own values.
+     * Another registered command, to run in this process: it has the same Application, so the same
+     * global options (Omeka S base path, verbosity, ...).
      *
      * @throws Exception When the command is not registered
      */
@@ -308,9 +361,7 @@ abstract class AbstractCommand extends Command
         if (!$command instanceof AbstractCommand) {
             throw new Exception("Required command '{$name}' is not available.");
         }
-        return $command
-            ->primeValue('verbosity', $this->reporter()->level())
-            ->primeValue('basePath', $this->getOmekaPath());
+        return $command;
     }
 
     /**
@@ -372,17 +423,9 @@ abstract class AbstractCommand extends Command
         return $this->io()->writer();
     }
 
-    /**
-     * Where this command's Omeka S is: built from its --base-path value and the working directory, and
-     * built again when the --base-path value changes (an orchestrator may prime another one).
-     */
+    /** Where this command's Omeka S is: built once from the --base-path of this run and the working directory. */
     protected function omekaContext(): OmekaContext {
-        $basePath = $this->values()['basePath'] ?? null;
-        if ($this->omekaContext === null || $this->omekaContextBasePath !== $basePath) {
-            $this->omekaContext = new OmekaContext($basePath, $this->getCwd(), $this->reporter());
-            $this->omekaContextBasePath = $basePath;
-        }
-        return $this->omekaContext;
+        return $this->omekaContext ??= new OmekaContext($this->basePath(), $this->getCwd(), $this->reporter());
     }
 
     /**
@@ -445,14 +488,15 @@ abstract class AbstractCommand extends Command
      * class would be a fatal error. Work that has to see the new files must therefore run in a
      * new process.
      *
-     * The current base path and exact verbosity level are passed on, so the child works on the
-     * same Omeka S instance and produces output at the same tier.
+     * The global options of this run are passed on (the resolved base path included), so the child
+     * works on the same Omeka S instance and produces output at the same tier.
      *
-     * @param string[] $arguments Command name and its arguments, e.g. ['module:upgrade', 'Common']
+     * @param string[]             $arguments       Command name and its arguments, e.g. ['module:upgrade', 'Common']
+     * @param array<string, mixed> $globalOverrides Global option values to use instead, by name (e.g. ['nested' => true])
      * @return int The exit code of the child process
      * @throws Exception If the omeka-s-cli entry point can not be determined
      */
-    public function runInNewProcess(array $arguments): int
+    public function runInNewProcess(array $arguments, array $globalOverrides = []): int
     {
         // running from a phar: Phar::running() is the only reliable path to the entry point
         $entryPoint = \Phar::running(false);
@@ -463,19 +507,9 @@ abstract class AbstractCommand extends Command
             throw new Exception("Could not determine the omeka-s-cli entry point to run '{$arguments[0]}'.");
         }
 
-        $verbosity = (int) ($this->values()['verbosity'] ?? static::DEFAULT_VERBOSITY);
-        $arguments = [...$arguments, '--base-path', $this->getOmekaPath(), '--verbosity', (string) $verbosity];
-        if (in_array('--debug', $_SERVER['argv'] ?? [], true)) {
-            $arguments[] = '--debug';
-        }
-        // an Auto child decides for itself, on the same (inherited) streams
-        if (Colors::mode() !== ColorMode::Auto) {
-            $arguments = [...$arguments, '--color', Colors::mode()->value];
-        }
-
         $command = implode(' ', array_map(
             'escapeshellarg',
-            [PHP_BINARY, $entryPoint, ...$arguments]
+            [PHP_BINARY, $entryPoint, ...$this->childProcessArguments($arguments, $globalOverrides)]
         ));
 
         $this->debug("Running in a new process: {$command}");
@@ -484,6 +518,21 @@ abstract class AbstractCommand extends Command
         passthru($command, $exitCode);
 
         return $exitCode;
+    }
+
+    /**
+     * The command line of a child process: the command and its arguments, then this run's global options
+     * (an Auto --color is not passed: the child decides for itself on the same, inherited, streams).
+     *
+     * @param string[]             $arguments
+     * @param array<string, mixed> $globalOverrides
+     * @return string[]
+     */
+    protected function childProcessArguments(array $arguments, array $globalOverrides = []): array
+    {
+        $globals = $this->requireApp()->globalOptions()
+            ->arguments(['basePath' => $this->getOmekaPath(), ...$globalOverrides]);
+        return [...$arguments, ...$globals];
     }
 
     protected function getOmekaVersion(): string {

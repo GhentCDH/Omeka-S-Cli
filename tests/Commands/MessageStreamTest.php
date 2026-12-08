@@ -8,6 +8,7 @@ use OSC\Commands\AbstractCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\CommandLine;
 
 /** Messages go to the message writer (stderr), data to the command's io (stdout). */
 #[CoversClass(AbstractCommand::class)]
@@ -56,7 +57,7 @@ class MessageStreamTest extends TestCase
 
     public function testMessagesGoToTheMessageWriterAndDataToStdout(): void
     {
-        $command = $this->command();
+        $command = CommandLine::parse($this->command(), ['test:streams']);
         $command->note('n');
         $command->info('i');
         $command->warning('w');
@@ -74,14 +75,12 @@ class MessageStreamTest extends TestCase
         $this->assertStringNotContainsString('data', $messages);
     }
 
-    public function testDebugNeedsVerbose(): void
+    public function testDebugNeedsTheDebugLevel(): void
     {
-        $command = $this->command();
-        $command->debug('d');
+        CommandLine::parse($this->command(), ['test:streams', '-v'])->debug('d');
         $this->assertSame('', file_get_contents($this->messageFile));
 
-        $command->parse(['omeka-s-cli', '-v']);
-        $command->debug('d');
+        CommandLine::parse($this->command(), ['test:streams', '-vv'])->debug('d');
         $this->assertStringContainsString('d', (string) file_get_contents($this->messageFile));
     }
 }
