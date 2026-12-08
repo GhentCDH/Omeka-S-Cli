@@ -5,6 +5,7 @@ use Ahc\Cli\Output\Writer;
 use OSC\Cli\Colors;
 use OSC\Cli\Extension\ExtensionReporter;
 use OSC\Cli\Reporter;
+use OSC\Extension\Verbosity;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -54,4 +55,30 @@ class ExtensionReporterTest extends TestCase
             $this->assertStringContainsString($text, $written);
         }
     }
+
+    public static function verbosities(): array
+    {
+        $cases = [
+            Reporter::QUIET => Verbosity::Quiet,
+            Reporter::OUTCOMES => Verbosity::Outcomes,
+            Reporter::DETAIL => Verbosity::Detail,
+            Reporter::VERBOSE => Verbosity::Verbose,
+            Reporter::DEBUG => Verbosity::Debug,
+        ];
+        $rows = [];
+        foreach ($cases as $runLevel => $runCase) {
+            foreach ($cases as $askedLevel => $askedCase) {
+                $rows["run {$runCase->name}, asked {$askedCase->name}"] = [$runLevel, $askedCase, $runLevel >= $askedLevel];
+            }
+        }
+        return $rows;
+    }
+
+    #[DataProvider('verbosities')]
+    public function testIsVerbose(int $runLevel, Verbosity $asked, bool $expected): void
+    {
+        $reporter = new ExtensionReporter(new Reporter(new Writer($this->file), fn (): int => $runLevel));
+        $this->assertSame($expected, $reporter->isVerbose($asked));
+    }
 }
+

@@ -12,11 +12,13 @@ final class ExtensionContext implements Context
 {
     /**
      * @param \Closure $omeka Closure(): Omeka, the installed, elevated instance; called on each omeka() call
+     * @param bool $isOffline Whether the run is in offline mode
      */
     public function __construct(
         private readonly Reporter $reporter,
         private readonly Output $output,
         private readonly \Closure $omeka,
+        private readonly bool $isOffline,
     ) {
     }
 
@@ -33,5 +35,10 @@ final class ExtensionContext implements Context
     public function omeka(): Omeka
     {
         return ($this->omeka)();
+    }
+
+    public function isOffline(): bool
+    {
+        return $this->isOffline;
     }
 }

@@ -12,6 +12,7 @@ use OSC\Cli\Extension\ExtensionInput;
 use OSC\Cli\PlainOption;
 use OSC\Cli\Extension\ExtensionReporter;
 use OSC\Cli\Interactor;
+use OSC\Helper\Offline;
 use OSC\Extension\Command;
 use OSC\Extension\Context;
 use OSC\Extension\Definition;
@@ -57,6 +58,7 @@ class ExtensionCommandAdapterTest extends TestCase
     private string $messages;
     private string $data;
     private string|false $noColor;
+    private string|false $offline;
     private ?OmekaInstance $instance = null;
     private int $instanceCalls = 0;
 
@@ -66,6 +68,8 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->data = tempnam(sys_get_temp_dir(), 'osc-ext-data-');
         $this->noColor = getenv('NO_COLOR');
         putenv('NO_COLOR=1');
+        $this->offline = getenv(Offline::ENV);
+        putenv(Offline::ENV);
     }
 
     protected function tearDown(): void
@@ -74,6 +78,8 @@ class ExtensionCommandAdapterTest extends TestCase
         @unlink($this->data);
         Colors::reset();
         putenv($this->noColor === false ? 'NO_COLOR' : "NO_COLOR={$this->noColor}");
+        putenv($this->offline === false ? Offline::ENV : Offline::ENV . "={$this->offline}");
+        Offline::setEnabled(false);
     }
 
     /** The adapter, writing messages and data to temp files, with a counted Omeka S stub. */
@@ -465,4 +471,33 @@ class ExtensionCommandAdapterTest extends TestCase
             $this->assertStringContainsString('version', $e->getMessage());
         }
     }
+
+    public static function offlineLines(): array
+    {
+        return [
+            'given' => [['--offline'], null, true],
+            'not given' => [[], null, false],
+            'from the environment' => [[], '1', true],
+        ];
+    }
+
+    #[DataProvider('offlineLines')]
+    public function testTheContextKnowsOfflineMode(array $flags, ?string $env, bool $isOffline): void
+    {
+        if ($env !== null) {
+            putenv(Offline::ENV . "={$env}");
+        }
+        $extension = new FakeExtension(fn (Definition $d) => $d->name('demo:run'));
+        $this->runWith($extension, $flags);
+        $this->assertSame($isOffline, $extension->context->isOffline());
+    }
+
+    /** The global options are the Application's, so their names are free for an extension's arguments. */
+    public function testAnArgumentMayBeNamedLikeAGlobalOption(): void
+    {
+        $extension = new FakeExtension(fn (Definition $d) => $d->name('demo:run')->argument('<offline>')->argument('[verbose]'));
+        $this->runWith($extension, ['yes', 'loud']);
+        $this->assertSame(['offline' => 'yes', 'verbose' => 'loud'], $extension->input->values());
+    }
 }
+

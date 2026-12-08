@@ -75,7 +75,8 @@ class ExtensionCommandAdapter extends AbstractCommand
         $context = new ExtensionContext(
             new ExtensionReporter($this->reporter()),
             $this->output(),
-            fn () => $this->getOmekaInstance()
+            fn () => $this->getOmekaInstance(),
+            $this->isOffline(),
         );
 
         return $this->extension->execute(new ExtensionInput($own, $this->declaredNames), $context);

@@ -13,6 +13,7 @@ if ($phar === null || !is_file($phar)) {
 
 $files = [
     'vendor/omeka-s-contrib/omeka-s-cli-extension/src/Command.php',
+    'vendor/omeka-s-contrib/omeka-s-cli-extension/src/Verbosity.php',
     'src/Cli/Extension/ExtensionCommandAdapter.php',
 ];
 foreach ($files as $file) {
