@@ -275,6 +275,84 @@ assert_output_is "core:version from cwd /var/www/omeka-s/application/src" "4.2.1
 
 cd /var/www/omeka-s
 
+# ── extension commands ───────────────────────────────────────────────────────
+
+section "Extensions"
+EXT_FIXTURES=/app/omeka-s-cli/tests/fixtures/modules
+EXT_MODULES="/var/www/omeka-s/modules/CliTestModule /var/www/omeka-s/modules/CliTestFuture"
+run "remove the test modules of an earlier run" \
+    bash -c "$CLI module:delete CliTestModule --force; $CLI module:delete CliTestFuture --force; rm -rf $EXT_MODULES"
+run "copy the test modules into modules/"   cp -r $EXT_FIXTURES/CliTestModule $EXT_FIXTURES/CliTestFuture /var/www/omeka-s/modules/
+run "install CliTestModule"                 $CLI module:install CliTestModule
+run "install CliTestFuture"                 $CLI module:install CliTestFuture
+
+assert_output_contains "the command list shows an extension command" "cli-test:hello"   $CLI
+assert_output_contains "an extension command has its own --help" "<name>"               $CLI cli-test:hello --help
+assert_success "an extension command's data on stdout is pure JSON" \
+    bash -c "$CLI cli-test:hello Ada --json 2>/dev/null | jq -e '.[0].name == \"Ada\"'"
+assert_output_contains "its info() goes to stderr at the default verbosity" "Greeting Ada" \
+    bash -c "$CLI cli-test:hello Ada --json 2>&1 >/dev/null"
+assert_output_contains "a missing class is left out with a warning on stderr" \
+    "Module CliTestModule: CliTestModule.Cli.Missing is left out: the class does not exist" \
+    bash -c "$CLI cli-test:hello Ada --json 2>&1 >/dev/null"
+assert_output_contains "a command with a built-in prefix is left out with a warning" \
+    "is left out: its prefix 'module:' belongs to omeka-s-cli's own commands" \
+    bash -c "$CLI cli-test:hello Ada --json 2>&1 >/dev/null"
+assert_success "-q leaves stderr empty" \
+    bash -c "test -z \"\$($CLI cli-test:hello Ada -q 2>&1 >/dev/null)\""
+assert_output_contains "-vv shows its debug()" "Counting items" \
+    bash -c "$CLI cli-test:hello Ada -vv 2>&1 >/dev/null"
+assert_success "its debug() is hidden at the default verbosity" \
+    bash -c "! $CLI cli-test:hello Ada 2>&1 >/dev/null | grep -q 'Counting items'"
+assert_success "--offline reaches the command" \
+    bash -c "$CLI cli-test:hello Ada --offline --json 2>/dev/null | jq -e '.[0].offline == true'"
+assert_success "without --offline the command is online" \
+    bash -c "$CLI cli-test:hello Ada --json 2>/dev/null | jq -e '.[0].offline == false'"
+assert_success "its exit code is passed through" \
+    bash -c "$CLI cli-test:fail; test \$? -eq 3"
+assert_success "-b after the name, from /tmp" \
+    bash -c "cd /tmp && $CLI cli-test:hello Ada -b /var/www/omeka-s --json 2>/dev/null | jq -e '.[0].name == \"Ada\"'"
+assert_success "--base-path= after the name, from /tmp" \
+    bash -c "cd /tmp && $CLI cli-test:hello Ada --base-path=/var/www/omeka-s --json 2>/dev/null | jq -e '.[0].name == \"Ada\"'"
+assert_success "-b before the name, from /tmp" \
+    bash -c "cd /tmp && $CLI -b /var/www/omeka-s cli-test:hello Ada --json 2>/dev/null | jq -e '.[0].name == \"Ada\"'"
+assert_fail "a command whose module needs a future extension API is not found"   $CLI cli-future:run
+assert_output_contains "and the not-found message says why" \
+    "cli-future:run is provided by module CliTestFuture, but is left out: it needs extension API ^99; this omeka-s-cli provides 0.1.1" \
+    $CLI cli-future:run
+
+assert_fail "--skip-extensions: an extension command is not found"   $CLI cli-test:hello Ada --skip-extensions
+assert_output_contains "--skip-extensions: the not-found message says why" "Extension commands are off" \
+    $CLI cli-test:hello Ada --skip-extensions
+assert_output_contains "OMEKA_S_CLI_SKIP_EXTENSIONS=1: the not-found message says why" "Extension commands are off" \
+    env OMEKA_S_CLI_SKIP_EXTENSIONS=1 $CLI cli-test:hello Ada
+assert_success "--skip-extensions: the command list lacks extension commands" \
+    bash -c "out=\$($CLI --skip-extensions 2>/dev/null) && echo \"\$out\" | grep -q module:list && ! echo \"\$out\" | grep -q cli-test:hello"
+
+# an unreachable database must not hold the command list for pdo_mysql's 30 s: omeka-s-cli caps the
+# connect timeout at 5 s (OmekaInstanceFactory::CONNECT_TIMEOUT); 15 s leaves room to start Omeka S
+run "back up database.ini"   cp /var/www/omeka-s/config/database.ini /tmp/osc-extensions-database.ini
+run "point database.ini at an unreachable host" \
+    sed -i 's/^host *=.*/host = "10.255.255.1"/' /var/www/omeka-s/config/database.ini
+assert_success "unreachable database: the command list shows the built-ins, in time, without Omeka's error page" \
+    bash -c "out=\$(timeout 15 $CLI 2>/dev/null) && echo \"\$out\" | grep -q module:list && ! echo \"\$out\" | grep -qi '<html'"
+assert_output_contains "unreachable database: an extension command says why it is missing" \
+    "Extension commands could not be loaded" \
+    timeout 15 $CLI cli-test:hello Ada
+run "restore database.ini"   cp /tmp/osc-extensions-database.ini /var/www/omeka-s/config/database.ini
+
+assert_success "outside an Omeka S the command list shows the built-ins only" \
+    bash -c "out=\$(cd /tmp && $CLI 2>/dev/null) && echo \"\$out\" | grep -q module:list && ! echo \"\$out\" | grep -q cli-test:hello"
+
+run "disable CliTestModule"   $CLI module:disable CliTestModule
+assert_fail "a disabled module's command is not found"   $CLI cli-test:hello Ada
+run "enable CliTestModule"    $CLI module:enable CliTestModule
+assert_success "enabled again, its command runs"   $CLI cli-test:hello Ada
+
+# the Modules section starts from the modules it installs itself
+run "remove the test modules" \
+    bash -c "$CLI module:delete CliTestModule --force; $CLI module:delete CliTestFuture --force; rm -rf $EXT_MODULES /tmp/osc-extensions-database.ini"
+
 # ── modules ──────────────────────────────────────────────────────────────────
 
 section "Modules"

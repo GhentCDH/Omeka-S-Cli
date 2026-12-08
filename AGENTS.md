@@ -68,7 +68,7 @@
 - One file / one test: `vendor/bin/phpunit tests/Helper/SlugTest.php`, `vendor/bin/phpunit --filter testMethodName`. If the host has no PHP, run inside the container: `docker exec -u 1000:1000 -w /app/omeka-s-cli omeka-s-cli-app-1 vendor/bin/phpunit ...`.
 - `phpunit.xml` is strict (`requireCoverageMetadata`, `failOnRisky`, `failOnWarning`, `beStrictAboutOutputDuringTests`): every test class needs `#[CoversClass(...)]`, and any stray output fails the run. Test folders mirror `src/` (e.g. `tests/Helper/Config/` → `Tests\Helper\Config`, `tests/Settings/` → `Tests\Settings`). Test namespace is `Tests\<Dir>` (e.g. `Tests\Blueprint`).
 - `tests/bootstrap.php` downloads the blueprint JSON schema on first run (needs network once per checkout; the schema is not committed).
-- Integration tests: `tests/integration.sh` drives the CLI against a live Omeka in the dev container; select subsets with `--section <name>` (and `--skip <name>`). Sections (case-insensitive): Setup, Core, Modules, Themes, Users, Sites, Vocabularies, "Custom vocabularies", "Resource templates", Items, Configuration, "Dummy data", Blueprints.
+- Integration tests: `tests/integration.sh` drives the CLI against a live Omeka in the dev container; select subsets with `--section <name>` (and `--skip <name>`). Sections (case-insensitive): Setup, Core, Extensions, Modules, Themes, Users, Sites, Vocabularies, "Custom vocabularies", "Resource templates", Items, Configuration, "Dummy data", Blueprints.
 - IMPORTANT: run integration tests against a freshly built PHAR — `box compile`, then `tests/integration.sh --phar`. Scoping (see Packaging Notes) only takes effect in the PHAR, so a source-only run can pass while the shipped PHAR fails.
 
 ## Packaging Notes
