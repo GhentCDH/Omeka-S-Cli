@@ -24,7 +24,7 @@
 
 ## Important Data Flows
 - Module download/update (`src/Commands/Module/DownloadCommand.php`): parse user input with `CliSourceResolver::addon()` (`src/Source/`) -> resolve candidate versions via manager/repositories -> filter by Omeka compatibility (`src/Addon/AddonVersion.php`) -> download/unpack -> install into Omeka `modules/`.
-- Omeka-bound commands: `AbstractCommand::omekaContext()` locates Omeka S (or `--base-path`; rebuilt when an orchestrator primes another one); `getOmekaInstance()` (installed, elevated) or `getBootstrappedOmekaInstance()` (may not be installed: `core:status`, `core:install`, the list commands).
+- Omeka-bound commands: `AbstractCommand::omekaContext()` locates Omeka S (from the run's `--base-path`, `AbstractCommand::basePath()`, or the working directory; built once per command); `getOmekaInstance()` (installed, elevated) or `getBootstrappedOmekaInstance()` (may not be installed: `core:status`, `core:install`, the list commands).
 
 ## Project Conventions To Follow
 - New commands should extend `src/Commands/AbstractCommand.php` (or a domain abstract such as `src/Commands/Module/AbstractModuleCommand.php`).
