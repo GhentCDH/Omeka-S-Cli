@@ -38,29 +38,31 @@ class OmekaInstanceFactory
     }
 
     /**
-     * Bootstrap and run the Omeka S application at $path (its output is discarded), restoring the
-     * working directory afterwards.
+     * Bootstrap and run the Omeka S application at $path. Its output is discarded and the working
+     * directory restored, also when it fails to start.
      *
      * @throws Exception When Omeka S fails to start
      */
     protected static function bootstrap(string $path): OmekaInstance
     {
+        $cwd = getcwd();
+        $level = ob_get_level();
+        ob_start();
         try {
-            $cwd = getcwd();
-
-            ob_start();
             require $path . "/bootstrap.php";
             $application = \Omeka\Mvc\Application::init(require $path . '/application/config/application.config.php');
             $application->run();
-            ob_end_clean();
 
+            return new OmekaInstance($path, $application);
+        } catch (\Throwable $e) {
+            throw new Exception("Failed to initialize Omeka S instance: " . $e->getMessage(), 0, $e);
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
             if ($cwd) {
                 chdir($cwd);
             }
-
-            return new OmekaInstance($path, $application);
-        } catch (Exception $e) {
-            throw new Exception("Failed to initialize Omeka S instance: " . $e->getMessage(), 0, $e);
         }
     }
 }

@@ -26,6 +26,8 @@ class CountingOmekaInstanceFactory extends OmekaInstanceFactory
 #[UsesClass(OmekaInstance::class)]
 class OmekaInstanceFactoryTest extends TestCase
 {
+    use FakeOmekaDir;
+
     protected function setUp(): void
     {
         CountingOmekaInstanceFactory::$application = $this->createStub(Application::class);
@@ -36,6 +38,7 @@ class OmekaInstanceFactoryTest extends TestCase
         OmekaInstanceFactory::reset();
         CountingOmekaInstanceFactory::$bootstraps = 0;
         CountingOmekaInstanceFactory::$application = null;
+        $this->removeFakeOmekaDirs();
     }
 
     public function testBootstrapsOncePerProcess(): void
@@ -60,5 +63,33 @@ class OmekaInstanceFactoryTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Omeka S at /srv/omeka is already running in this process; cannot start the one at /srv/other.');
         CountingOmekaInstanceFactory::createInstance('/srv/other');
+    }
+
+    public function testAFailedBootstrapClosesItsOutputBuffer(): void
+    {
+        $root = $this->fakeOmekaDir();
+        file_put_contents("{$root}/bootstrap.php", "<?php echo 'omeka output';");
+        $level = ob_get_level();
+        $this->expectOutputString('');
+        try {
+            OmekaInstanceFactory::createInstance($root);
+            $this->fail('The bootstrap should have failed.');
+        } catch (\Exception $e) {
+            $this->assertStringStartsWith('Failed to initialize Omeka S instance:', $e->getMessage());
+        }
+        $this->assertSame($level, ob_get_level());
+    }
+
+    public function testAFailedBootstrapRestoresTheWorkingDirectory(): void
+    {
+        $root = $this->fakeOmekaDir();
+        file_put_contents("{$root}/bootstrap.php", "<?php chdir('/');");
+        $cwd = getcwd();
+        try {
+            OmekaInstanceFactory::createInstance($root);
+            $this->fail('The bootstrap should have failed.');
+        } catch (\Exception) {
+        }
+        $this->assertSame($cwd, getcwd());
     }
 }
