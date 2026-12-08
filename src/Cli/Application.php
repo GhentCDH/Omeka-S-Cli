@@ -2,10 +2,14 @@
 namespace OSC\Cli;
 
 use Ahc\Cli\Input\Command;
+use Ahc\Cli\Output\Writer;
 use InvalidArgumentException;
 use LogicException;
+use OSC\Cli\Extension\ExtensionDiscovery;
+use OSC\Cli\Extension\ExtensionLoader;
 use OSC\Commands\AbstractCommand;
 use OSC\Helper\Offline;
+use OSC\Omeka\OmekaContext;
 use OSC\Manager\AbstractManager;
 use Throwable;
 use OSC\Helper\UrlCredentials;
@@ -16,6 +20,9 @@ class Application extends \Ahc\Cli\Application
 {
     /** The options every command shares: declared here, taken out of argv before a command is chosen. */
     private GlobalOptions $globalOptions;
+
+    /** The loader of this run's extension commands; null until they are loaded. */
+    private ?ExtensionLoader $extensionLoader = null;
 
     public function __construct(protected string $name, protected string $version = '0.0.1', ?callable $onExit = null)    {
         // before the parent adds its default command, which keeps adhocore's own (unreachable) -v
@@ -52,6 +59,11 @@ class Application extends \Ahc\Cli\Application
                 '--offline',
                 'Do not contact the module/theme repositories or the Omeka version API',
                 env: Offline::ENV,
+            )
+            ->globalOption(
+                '--skip-extensions',
+                'Do not load commands from Omeka S modules',
+                env: 'OMEKA_S_CLI_SKIP_EXTENSIONS',
             )
             ->globalOption(
                 '--verbosity <level>',
@@ -123,6 +135,10 @@ class Application extends \Ahc\Cli\Application
         }
         $this->applyProcessSettings();
 
+        if ($this->isExtensionName($rest[1] ?? null)) {
+            $this->addExtensionCommands();
+        }
+
         return parent::handle($rest);
     }
 
@@ -131,6 +147,58 @@ class Application extends \Ahc\Cli\Application
     {
         Colors::setMode(ColorMode::from($this->globalOptions->value('color')));
         Offline::setEnabled($this->globalOptions->value('offline'));
+    }
+
+    /**
+     * Whether $name may be an extension command's: not a built-in command or alias, and a name an
+     * extension command can have. When it can't, the reason is not shown: a typo of a built-in stays a
+     * plain "not found".
+     */
+    private function isExtensionName(?string $name): bool
+    {
+        if ($name === null || isset($this->commands[$name]) || isset($this->aliases[$name])) {
+            return false;
+        }
+        try {
+            ExtensionDiscovery::assertExtensionName($name, array_keys($this->commands()));
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Add the extension commands of this run's Omeka S, once, and report the ones left out (stderr, at this
+     * run's verbosity). Nothing happens with --skip-extensions: Omeka S is not even looked for.
+     */
+    private function addExtensionCommands(): void
+    {
+        if ($this->extensionLoader !== null || $this->globalOptions->value('skipExtensions')) {
+            return;
+        }
+        $this->extensionLoader = $this->newExtensionLoader($this->globalOptions->value('basePath'));
+        $found = $this->extensionLoader->load(array_keys($this->commands()), $this->globalOptions->flags());
+        foreach ($found?->commands() ?? [] as $command) {
+            $this->add($command);
+        }
+
+        $reporter = new Reporter($this->messageWriter(), fn (): int => $this->verbosity());
+        foreach ($found?->warnings() ?? [] as $warning) {
+            $reporter->warning($warning);
+        }
+    }
+
+    /** The loader for the Omeka S at $basePath (the --base-path value), else the one around the working directory. */
+    protected function newExtensionLoader(?string $basePath): ExtensionLoader
+    {
+        $workingDirectory = defined('OMEKA_S_CLI_CWD') ? OMEKA_S_CLI_CWD : getcwd();
+        return new ExtensionLoader(new OmekaContext($basePath, $workingDirectory), ExtensionDiscovery::withInstalledApiVersion());
+    }
+
+    /** Where the Application's own messages go (stderr); tests override it. */
+    protected function messageWriter(): Writer
+    {
+        return Reporter::stderrWriter();
     }
 
     public function doAction(Command $command): mixed
@@ -146,6 +214,27 @@ class Application extends \Ahc\Cli\Application
         } finally {
             $this->reportRepositoryWarnings($command);
         }
+    }
+
+    /** adhocore's "Command … not found", then why, when it may be an extension command that is left out. */
+    protected function notFound(): mixed
+    {
+        $name = $this->argv[1];
+        $this->outputHelper()->showCommandNotFound($name, array_keys($this->commands() + $this->aliases));
+        foreach ($this->notFoundReasons($name) as $line) {
+            $this->messageWriter()->write(UrlCredentials::redact($line), true);
+        }
+
+        return ($this->onExit)(127);
+    }
+
+    /** @return string[] */
+    private function notFoundReasons(string $name): array
+    {
+        if ($this->globalOptions->value('skipExtensions')) {
+            return ['Extension commands are off (--skip-extensions or OMEKA_S_CLI_SKIP_EXTENSIONS).'];
+        }
+        return $this->extensionLoader?->notFoundReasons($name) ?? [];
     }
 
     /**
@@ -200,7 +289,7 @@ class Application extends \Ahc\Cli\Application
      */
     private function report(Throwable $e, int $exitCode): int
     {
-        $writer = Reporter::stderrWriter();
+        $writer = $this->messageWriter();
         if ($e instanceof \OSC\Exceptions\WarningException) {
             if ($this->verbosity() >= Reporter::OUTCOMES) {
                 $writer->warn(UrlCredentials::redact($e->getMessage()), true);

@@ -2,6 +2,7 @@
 
 namespace OSC\Cli\Extension;
 
+use Composer\InstalledVersions;
 use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
 use OSC\Extension\Command;
@@ -15,17 +16,63 @@ use OSC\Extension\Command;
  *     'omeka_s_cli' => ['api' => '^0.1', 'commands' => [\MyModule\Cli\ListCommand::class]]
  *
  * A command is left out when its class can't be loaded or created, its definition is refused, its name
- * is not prefix:name, its prefix is one of omeka-s-cli's own, an earlier module took its name, or it
- * declares a global option's flag. A module's commands are all left out when its api constraint does
+ * fails assertExtensionName(), an earlier module took its name, or it declares a global option's flag. A module's commands are all left out when its api constraint does
  * not allow the bundled contracts' version. Never overrides.
  */
 final class ExtensionDiscovery
 {
+    /** The package of the extension contracts, whose version a module's api constraint is checked against. */
+    private const API_PACKAGE = 'omeka-s-contrib/omeka-s-cli-extension';
+
+    /**
+     * An extension command's name: two words joined by exactly one ':', each a lowercase letter followed by
+     * lowercase letters and digits, in parts joined by single hyphens (code-snippet:list, disk-quota:set),
+     * the form of omeka-s-cli's own commands. Never starts with '-', which the command line takes for an option.
+     */
+    private const NAME_PATTERN = '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*:[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/';
+
     /**
      * @param string|null $apiVersion The bundled omeka-s-contrib/omeka-s-cli-extension version ('0.1.0'), null when unknown
      */
     public function __construct(private readonly ?string $apiVersion)
     {
+    }
+
+    /**
+     * Check that $name can be an extension command's: prefix:name like omeka-s-cli's own commands (see
+     * NAME_PATTERN), with a prefix none of them uses, and not taken by another module.
+     *
+     * @param string[] $builtInNames The names of the commands already registered
+     * @param array<string, string> $owners The extension commands found so far: name => the module that provides it
+     * @throws \InvalidArgumentException With the reason it can't
+     */
+    public static function assertExtensionName(string $name, array $builtInNames, array $owners = []): void
+    {
+        if (!preg_match(self::NAME_PATTERN, $name)) {
+            throw new \InvalidArgumentException(
+                "its name '{$name}' is not prefix:name in lowercase letters, digits and single hyphens (e.g. code-snippet:list)"
+            );
+        }
+        $prefix = strstr($name, ':', true);
+        foreach ($builtInNames as $builtInName) {
+            if (str_starts_with($builtInName, "{$prefix}:")) {
+                throw new \InvalidArgumentException("its prefix '{$prefix}:' belongs to omeka-s-cli's own commands");
+            }
+        }
+        if (isset($owners[$name])) {
+            throw new \InvalidArgumentException("{$name} is already provided by module {$owners[$name]}");
+        }
+    }
+
+    /** A discovery that checks api constraints against the installed contracts package (version unknown: null). */
+    public static function withInstalledApiVersion(): self
+    {
+        try {
+            $version = InstalledVersions::getPrettyVersion(self::API_PACKAGE);
+        } catch (\OutOfBoundsException) {
+            $version = null;
+        }
+        return new self($version === null ? null : ltrim($version, 'v'));
     }
 
     /**
@@ -35,13 +82,6 @@ final class ExtensionDiscovery
      */
     public function discover(array $modules, array $builtInNames, array $globalFlags): DiscoveredExtensions
     {
-        $builtInPrefixes = [];
-        foreach ($builtInNames as $builtInName) {
-            if (str_contains($builtInName, ':')) {
-                $builtInPrefixes[strstr($builtInName, ':', true)] = true;
-            }
-        }
-
         $commands = [];
         $owners = [];
         $warnings = [];
@@ -87,11 +127,12 @@ final class ExtensionDiscovery
                 }
 
                 $name = $command->name();
-                $reason = $this->nameProblem($name, $builtInPrefixes, $owners)
-                    ?? $this->flagProblem($command, $globalFlags);
-                if ($reason !== null) {
-                    $warnings[] = "Module {$module}: {$class} is left out: {$reason}";
-                    $leaveOutName($name, $module, $reason);
+                try {
+                    self::assertExtensionName($name, $builtInNames, $owners);
+                    $this->assertNoGlobalFlags($command, $globalFlags);
+                } catch (\InvalidArgumentException $e) {
+                    $warnings[] = "Module {$module}: {$class} is left out: {$e->getMessage()}";
+                    $leaveOutName($name, $module, $e->getMessage());
                     continue;
                 }
                 $commands[$name] = $command;
@@ -174,26 +215,10 @@ final class ExtensionDiscovery
     }
 
     /**
-     * @param array<string, true> $builtInPrefixes
-     * @param array<string, string> $owners Name => the module that provides it
+     * @param string[] $globalFlags The Application's global option flags
+     * @throws \InvalidArgumentException When the command declares one of them
      */
-    private function nameProblem(string $name, array $builtInPrefixes, array $owners): ?string
-    {
-        if (!str_contains($name, ':')) {
-            return "its name '{$name}' is not prefix:name";
-        }
-        $prefix = strstr($name, ':', true);
-        if (isset($builtInPrefixes[$prefix])) {
-            return "its prefix '{$prefix}:' belongs to omeka-s-cli's own commands";
-        }
-        if (isset($owners[$name])) {
-            return "{$name} is already provided by module {$owners[$name]}";
-        }
-        return null;
-    }
-
-    /** @param string[] $globalFlags */
-    private function flagProblem(ExtensionCommandAdapter $command, array $globalFlags): ?string
+    private function assertNoGlobalFlags(ExtensionCommandAdapter $command, array $globalFlags): void
     {
         foreach ($command->allOptions() as $option) {
             if (in_array($option->long(), ['--help', '--version'], true)) {
@@ -201,10 +226,9 @@ final class ExtensionDiscovery
             }
             foreach ([$option->short(), $option->long()] as $flag) {
                 if (in_array($flag, $globalFlags, true)) {
-                    return "it declares {$flag}, a global option";
+                    throw new \InvalidArgumentException("it declares {$flag}, a global option");
                 }
             }
         }
-        return null;
     }
 }

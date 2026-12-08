@@ -1,0 +1,258 @@
+<?php
+namespace Tests\Cli;
+
+use Ahc\Cli\Output\Writer;
+use OSC\Cli\Application;
+use OSC\Cli\Colors;
+use OSC\Cli\Extension\DiscoveredExtensions;
+use OSC\Cli\Extension\ExtensionCommandAdapter;
+use OSC\Cli\Extension\ExtensionDiscovery;
+use OSC\Cli\Extension\ExtensionLoader;
+use OSC\Cli\Extension\ExtensionsUnavailable;
+use OSC\Cli\Interactor;
+use OSC\Commands\AbstractCommand;
+use OSC\Helper\Offline;
+use OSC\Omeka\ModuleApi;
+use OSC\Omeka\OmekaContext;
+use OSC\Omeka\OmekaInstance;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+use Tests\Cli\Extension\Fixtures\DemoListCommand;
+use Tests\Omeka\FakeOmekaDir;
+use Tests\Support\FakeOmekaInstance;
+
+
+/** An Application whose extension loader is given, and whose messages go to a file. */
+class ExtensionsTestApplication extends Application
+{
+    /** @var array<int, ?string> The base path of each newExtensionLoader() call */
+    public array $basePaths = [];
+
+    private ?Writer $messages = null;
+
+    /** @param \Closure(): ExtensionLoader $newLoader */
+    public function __construct(private readonly \Closure $newLoader, private readonly string $messagesFile)
+    {
+        parent::__construct('test', '1.0', fn (int $exitCode = 0) => $exitCode);
+    }
+
+    protected function newExtensionLoader(?string $basePath): ExtensionLoader
+    {
+        $this->basePaths[] = $basePath;
+        return ($this->newLoader)();
+    }
+
+    protected function messageWriter(): Writer
+    {
+        // one writer: a Writer truncates its file when it opens it
+        return $this->messages ??= new Writer($this->messagesFile);
+    }
+}
+
+#[CoversClass(Application::class)]
+#[UsesClass(ExtensionLoader::class)]
+#[UsesClass(ExtensionsUnavailable::class)]
+#[UsesClass(ExtensionDiscovery::class)]
+#[UsesClass(DiscoveredExtensions::class)]
+#[UsesClass(ExtensionCommandAdapter::class)]
+#[UsesClass(OmekaContext::class)]
+#[UsesClass(OmekaInstance::class)]
+#[UsesClass(ModuleApi::class)]
+class ApplicationExtensionsTest extends TestCase
+{
+    use FakeOmekaDir;
+    use FakeOmekaInstance;
+
+    private const SKIP_ENV = 'OMEKA_S_CLI_SKIP_EXTENSIONS';
+
+    private string $dataFile;
+    private string $messagesFile;
+    private string|false $skipEnv;
+    private bool $builtInRan = false;
+
+    protected function setUp(): void
+    {
+        $this->dataFile = tempnam(sys_get_temp_dir(), 'osc-app-ext-data-');
+        $this->messagesFile = tempnam(sys_get_temp_dir(), 'osc-app-ext-msg-');
+        $this->skipEnv = getenv(self::SKIP_ENV);
+        putenv(self::SKIP_ENV);
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->dataFile);
+        @unlink($this->messagesFile);
+        $this->removeFakeOmekaDirs();
+        Colors::reset();
+        Offline::setEnabled(false);
+        putenv($this->skipEnv === false ? self::SKIP_ENV : self::SKIP_ENV . "={$this->skipEnv}");
+    }
+
+    /**
+     * An application with the built-in module:list, on a fake Omeka S whose active modules declare $configs.
+     *
+     * @param array<string, ?array> $configs Module name => its omeka_s_cli config
+     */
+    private function app(
+        array $configs = ['Demo' => ['commands' => [DemoListCommand::class]]],
+        bool $isInstalled = true,
+    ): ExtensionsTestApplication {
+        $moduleConfigs = array_map(fn (?array $config) => ['omeka_s_cli' => $config], $configs);
+        $newLoader = function () use ($moduleConfigs, $isInstalled): ExtensionLoader {
+            $start = fn (string $path) => $this->fakeOmekaInstance($path, $moduleConfigs, $isInstalled);
+            return new ExtensionLoader(new OmekaContext(null, $this->fakeOmekaDir(), null, $start), new ExtensionDiscovery('0.1.0'));
+        };
+        $app = new ExtensionsTestApplication($newLoader, $this->messagesFile);
+        $app->io(new Interactor(null, $this->dataFile));
+        $test = $this;
+        $app->add(new class ('module:list', $test) extends AbstractCommand {
+            public function __construct(string $name, private readonly ApplicationExtensionsTest $test)
+            {
+                parent::__construct($name);
+            }
+
+            public function execute(): int
+            {
+                $this->test->builtInRan();
+                return 0;
+            }
+        });
+        return $app;
+    }
+
+    public function builtInRan(): void
+    {
+        $this->builtInRan = true;
+    }
+
+    private function data(): string
+    {
+        return (string) file_get_contents($this->dataFile);
+    }
+
+    private function messages(): string
+    {
+        return (string) file_get_contents($this->messagesFile);
+    }
+
+    public function testABuiltInNeverDiscovers(): void
+    {
+        $app = $this->app();
+        $this->assertSame(0, $app->handle(['omeka-s-cli', 'module:list']));
+        $this->assertTrue($this->builtInRan);
+        $this->assertSame([], $app->basePaths);
+    }
+
+    public static function namesThatCannotBeExtensions(): array
+    {
+        return [
+            'no prefix' => ['list'],
+            'a built-in prefix' => ['module:lst'],
+        ];
+    }
+
+    #[DataProvider('namesThatCannotBeExtensions')]
+    public function testANameNoExtensionCanHaveNeverLoads(string $name): void
+    {
+        $app = $this->app();
+        $this->assertSame(127, $app->handle(['omeka-s-cli', $name]));
+        $this->assertSame([], $app->basePaths);
+        $this->assertSame('', $this->messages());
+    }
+
+    public function testAnUnknownNameDiscoversAndRuns(): void
+    {
+        $this->assertSame(3, $this->app()->handle(['omeka-s-cli', 'demo:list']));
+        $this->assertSame('demo', $this->data());
+    }
+
+    public static function basePathLines(): array
+    {
+        return [
+            'after, short' => [['demo:list', '-b', '/srv/o'], '/srv/o'],
+            'after, long with =' => [['demo:list', '--base-path=/srv/o'], '/srv/o'],
+            'before the name' => [['-b', '/srv/o', 'demo:list'], '/srv/o'],
+            'none' => [['demo:list'], null],
+        ];
+    }
+
+    #[DataProvider('basePathLines')]
+    public function testTheBasePathComesFromTheRegistry(array $line, ?string $basePath): void
+    {
+        $app = $this->app();
+        $this->assertSame(3, $app->handle(['omeka-s-cli', ...$line]));
+        $this->assertSame([$basePath], $app->basePaths);
+        $this->assertSame('demo', $this->data());
+    }
+
+    public function testTheOptOutNeverDiscovers(): void
+    {
+        $app = $this->app();
+        $this->assertSame(127, $app->handle(['omeka-s-cli', 'demo:list', '--skip-extensions']));
+        $this->assertSame([], $app->basePaths);
+        $this->assertStringContainsString('Extension commands are off (--skip-extensions or OMEKA_S_CLI_SKIP_EXTENSIONS).', $this->messages());
+
+        putenv(self::SKIP_ENV . '=1');
+        $app = $this->app();
+        $this->assertSame(127, $app->handle(['omeka-s-cli', 'demo:list']));
+        $this->assertSame([], $app->basePaths);
+    }
+
+    public function testATypoOfABuiltInStaysAPlainTypo(): void
+    {
+        $this->assertSame(127, $this->app([])->handle(['omeka-s-cli', 'modul:list']));
+        $this->assertStringContainsString('Command modul:list not found', $this->data());
+        $this->assertStringContainsString('Did you mean module:list?', $this->data());
+        $this->assertStringNotContainsString('Extension commands', $this->messages());
+    }
+
+    public function testASkippedNameSaysWhy(): void
+    {
+        $app = $this->app(['Demo' => ['api' => '^9', 'commands' => [DemoListCommand::class]]]);
+        $this->assertSame(127, $app->handle(['omeka-s-cli', 'demo:list']));
+        $this->assertStringContainsString(
+            'demo:list is provided by module Demo, but is left out: it needs extension API ^9; this omeka-s-cli provides 0.1.0',
+            $this->messages()
+        );
+    }
+
+    public function testALoadFailureIsExplained(): void
+    {
+        $app = $this->app(isInstalled: false);
+        $this->assertSame(127, $app->handle(['omeka-s-cli', 'demo:list']));
+        $this->assertStringContainsString('Extension commands could not be loaded: Omeka S is not installed', $this->messages());
+    }
+
+    public static function quietLines(): array
+    {
+        return [
+            'after' => [['demo:list', '-q']],
+            'before' => [['-q', 'demo:list']],
+        ];
+    }
+
+    public function testWarningsAreShown(): void
+    {
+        $app = $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]]);
+        $this->assertSame(3, $app->handle(['omeka-s-cli', 'demo:list']));
+        $this->assertStringContainsString('Module Demo: Missing\Klass is left out: the class does not exist', $this->messages());
+    }
+
+    #[DataProvider('quietLines')]
+    public function testWarningsAreSilencedByQuiet(array $line): void
+    {
+        $app = $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]]);
+        $this->assertSame(3, $app->handle(['omeka-s-cli', ...$line]));
+        $this->assertStringNotContainsString('Module Demo', $this->messages());
+    }
+
+    public function testWarningsStayOffTheData(): void
+    {
+        $app = $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]]);
+        $this->assertSame(3, $app->handle(['omeka-s-cli', 'demo:list', '--json']));
+        $this->assertStringNotContainsString('Module Demo', $this->data());
+        $this->assertStringContainsString('Module Demo: Missing\Klass is left out', $this->messages());
+    }
+}

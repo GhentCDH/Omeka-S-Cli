@@ -1,7 +1,7 @@
 <?php
 /**
- * Extension command classes for the discovery tests (not a test class). Test classes are not autoloaded,
- * so the tests that use them require_once this file.
+ * Extension command classes for the discovery tests (not a test class), loaded by tests/bootstrap.php:
+ * the Tests\ namespace is not autoloaded.
  */
 namespace Tests\Cli\Extension\Fixtures;
 

@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Cli\Extension;
 
+use Composer\InstalledVersions;
 use OSC\Cli\Extension\DiscoveredExtensions;
 use OSC\Cli\Extension\ExtensionCommandAdapter;
 use OSC\Cli\Extension\ExtensionDiscovery;
@@ -18,7 +19,6 @@ use Tests\Cli\Extension\Fixtures\ThrowingConfigureCommand;
 use Tests\Cli\Extension\Fixtures\ThrowingConstructorCommand;
 use Tests\Cli\Extension\Fixtures\UnprefixedCommand;
 
-require_once __DIR__ . '/ExtensionFixtures.php';
 
 #[CoversClass(ExtensionDiscovery::class)]
 #[CoversClass(DiscoveredExtensions::class)]
@@ -77,7 +77,7 @@ class ExtensionDiscoveryTest extends TestCase
         $found = $this->discover(['Demo' => ['commands' => [UnprefixedCommand::class, ReservedPrefixCommand::class]]]);
         $this->assertSame([], $found->commands());
         $this->assertSame([
-            'Module Demo: ' . UnprefixedCommand::class . " is left out: its name 'list' is not prefix:name",
+            'Module Demo: ' . UnprefixedCommand::class . ' is left out: ' . self::notPrefixName('list'),
             'Module Demo: ' . ReservedPrefixCommand::class . " is left out: its prefix 'module:' belongs to omeka-s-cli's own commands",
         ], $found->warnings());
         $this->assertSame(
@@ -85,6 +85,44 @@ class ExtensionDiscoveryTest extends TestCase
             $found->reasonFor('module:hijack')
         );
         $this->assertNull($found->reasonFor('demo:list'));
+    }
+
+    private static function notPrefixName(string $name): string
+    {
+        return "its name '{$name}' is not prefix:name in lowercase letters, digits and single hyphens (e.g. code-snippet:list)";
+    }
+
+    public static function extensionNames(): array
+    {
+        return [
+            'prefix:name' => ['demo:list', null],
+            'hyphens and digits' => ['code-snippet2:list-all', null],
+            'no prefix' => ['list', self::notPrefixName('list')],
+            'a double colon' => ['demo::list', self::notPrefixName('demo::list')],
+            'two colons' => ['demo:list:all', self::notPrefixName('demo:list:all')],
+            'a leading dash' => ['-demo:list', self::notPrefixName('-demo:list')],
+            'a trailing dash' => ['demo:list-', self::notPrefixName('demo:list-')],
+            'a double dash' => ['demo:list--all', self::notPrefixName('demo:list--all')],
+            'an empty prefix' => [':list', self::notPrefixName(':list')],
+            'an empty name' => ['demo:', self::notPrefixName('demo:')],
+            'a space' => ['demo:list all', self::notPrefixName('demo:list all')],
+            'uppercase' => ['Demo:list', self::notPrefixName('Demo:list')],
+            'an underscore' => ['demo_x:list', self::notPrefixName('demo_x:list')],
+            'a leading digit' => ['2demo:list', self::notPrefixName('2demo:list')],
+            'a built-in prefix' => ['module:hijack', "its prefix 'module:' belongs to omeka-s-cli's own commands"],
+            'taken by another module' => ['demo:show', 'demo:show is already provided by module A'],
+        ];
+    }
+
+    #[DataProvider('extensionNames')]
+    public function testAssertExtensionName(string $name, ?string $reason): void
+    {
+        if ($reason !== null) {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage($reason);
+        }
+        ExtensionDiscovery::assertExtensionName($name, self::BUILT_IN_NAMES, ['demo:show' => 'A']);
+        $this->addToAssertionCount(1);
     }
 
     public function testAGlobalFlagIsLeftOut(): void
@@ -172,5 +210,16 @@ class ExtensionDiscoveryTest extends TestCase
         $warning = 'Module Demo: its extension commands are left out: it needs extension API ^2.0; this omeka-s-cli provides 0.1.0';
         $this->assertSame([$warning], $found->warnings());
         $this->assertSame([$warning], $found->moduleReasons());
+    }
+
+    public function testWithInstalledApiVersionChecksAgainstTheInstalledPackage(): void
+    {
+        $installed = ltrim((string) InstalledVersions::getPrettyVersion('omeka-s-contrib/omeka-s-cli-extension'), 'v');
+        $found = ExtensionDiscovery::withInstalledApiVersion()
+            ->discover(['Demo' => ['api' => '^99', 'commands' => [DemoListCommand::class]]], self::BUILT_IN_NAMES, self::GLOBAL_FLAGS);
+        $this->assertSame(
+            ["Module Demo: its extension commands are left out: it needs extension API ^99; this omeka-s-cli provides {$installed}"],
+            $found->warnings()
+        );
     }
 }
