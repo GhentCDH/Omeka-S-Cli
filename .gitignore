@@ -6,3 +6,4 @@ data
 /vendor-bin/*/composer.lock
 /site/
 /build/
+.phpunit.cache/
