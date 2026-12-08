@@ -5,6 +5,7 @@ use Ahc\Cli\Output\Writer;
 use LogicException;
 use OSC\Cli\Application;
 use OSC\Cli\Colors;
+use OSC\Cli\Extension\DefinitionRefused;
 use OSC\Cli\Extension\ExtensionCommandAdapter;
 use OSC\Cli\Extension\ExtensionContext;
 use OSC\Cli\Extension\ExtensionDefinition;
@@ -18,6 +19,7 @@ use OSC\Extension\Context;
 use OSC\Extension\Definition;
 use OSC\Extension\Input;
 use OSC\Extension\OutputFormat;
+use OSC\Omeka\OmekaContext;
 use OSC\Omeka\OmekaInstance;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -53,6 +55,7 @@ final class FakeExtension implements Command
 #[CoversClass(ExtensionInput::class)]
 #[CoversClass(ExtensionReporter::class)]
 #[CoversClass(PlainOption::class)]
+#[CoversClass(DefinitionRefused::class)]
 class ExtensionCommandAdapterTest extends TestCase
 {
     private string $messages;
@@ -82,7 +85,7 @@ class ExtensionCommandAdapterTest extends TestCase
         Offline::setEnabled(false);
     }
 
-    /** The adapter, writing messages and data to temp files, with a counted Omeka S stub. */
+    /** The adapter, writing messages and data to temp files, on an Omeka S context whose instance is a counted stub. */
     private function adapter(Command $extension): ExtensionCommandAdapter
     {
         $test = $this;
@@ -99,9 +102,9 @@ class ExtensionCommandAdapterTest extends TestCase
             {
                 return new Writer($this->test->dataFile());
             }
-            public function getOmekaInstance(): OmekaInstance
+            protected function omekaContext(): OmekaContext
             {
-                return $this->test->omekaInstance();
+                return $this->test->omekaContext();
             }
         };
     }
@@ -114,6 +117,14 @@ class ExtensionCommandAdapterTest extends TestCase
     public function dataFile(): string
     {
         return $this->data;
+    }
+
+    /** An Omeka S context that hands out the stub instance, counting the calls. */
+    public function omekaContext(): OmekaContext
+    {
+        $context = $this->createStub(OmekaContext::class);
+        $context->method('installedInstance')->willReturnCallback(fn () => $this->omekaInstance());
+        return $context;
     }
 
     public function omekaInstance(): OmekaInstance
@@ -239,8 +250,8 @@ class ExtensionCommandAdapterTest extends TestCase
 
     public function testARepeatingOptionIsRefused(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(FakeExtension::class . ": option '--tag <t...>' takes one value; only an argument can repeat, e.g. '[tag...]'.");
+        $this->expectException(DefinitionRefused::class);
+        $this->expectExceptionMessage("option '--tag <t...>' takes one value; only an argument can repeat, e.g. '[tag...]'");
         $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')->option('--tag <t...>')));
     }
 
@@ -268,8 +279,7 @@ class ExtensionCommandAdapterTest extends TestCase
     #[DataProvider('reservedArgumentNames')]
     public function testAReservedArgumentNameIsRefused(string $name): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/^' . preg_quote(FakeExtension::class, '/') . ':/');
+        $this->expectException(DefinitionRefused::class);
         $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')
             ->outputFormats(OutputFormat::Json, OutputFormat::Table, OutputFormat::Csv)->argument("[{$name}]")));
     }
@@ -340,8 +350,8 @@ class ExtensionCommandAdapterTest extends TestCase
 
     public function testAnOptionWithoutAFlagIsRefused(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(FakeExtension::class . ": option 'level <n>' has no flag.");
+        $this->expectException(DefinitionRefused::class);
+        $this->expectExceptionMessage("option 'level <n>' has no flag");
         $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')->option('level <n>')));
     }
 
@@ -414,8 +424,8 @@ class ExtensionCommandAdapterTest extends TestCase
 
     public function testANamelessCommandIsRefused(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(FakeExtension::class . ' declares no command name.');
+        $this->expectException(DefinitionRefused::class);
+        $this->expectExceptionMessage('it declares no command name');
         $this->adapter(new FakeExtension(fn (Definition $d) => $d->description('No name')));
     }
 
@@ -436,8 +446,8 @@ class ExtensionCommandAdapterTest extends TestCase
                 $d->outputFormats(OutputFormat::Json);
             }
         };
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(FakeExtension::class . ": option '{$raw}' uses {$flag}, which is already taken.");
+        $this->expectException(DefinitionRefused::class);
+        $this->expectExceptionMessage("option '{$raw}' uses {$flag}, which is already taken");
         $this->adapter(new FakeExtension($configure));
     }
 
@@ -457,18 +467,19 @@ class ExtensionCommandAdapterTest extends TestCase
         $adapter = $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')->option($raw)));
         $app = new Application('test');
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage("Command 'demo:list' declares {$flag}, a global option.");
+        $this->expectExceptionMessage("Command 'demo:list' is refused: it declares {$flag}, a global option.");
         $app->add($adapter);
     }
 
-    public function testAnAdhocoreDefinitionErrorNamesTheClass(): void
+    /** adhocore's refusal is the reason as is: discovery names the module and class. */
+    public function testAnAdhocoreDefinitionErrorIsRefused(): void
     {
         try {
             $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')->argument('[version]')));
             $this->fail('No exception');
-        } catch (\InvalidArgumentException $e) {
-            $this->assertStringStartsWith(FakeExtension::class, $e->getMessage());
+        } catch (DefinitionRefused $e) {
             $this->assertStringContainsString('version', $e->getMessage());
+            $this->assertStringNotContainsString(FakeExtension::class, $e->getMessage());
         }
     }
 

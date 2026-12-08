@@ -2,9 +2,13 @@
 namespace Tests\Cli\Extension;
 
 use Composer\InstalledVersions;
+use OSC\Cli\Extension\DefinitionRefused;
 use OSC\Cli\Extension\DiscoveredExtensions;
+use OSC\Cli\Extension\DiscoveredExtensionsBuilder;
 use OSC\Cli\Extension\ExtensionCommandAdapter;
 use OSC\Cli\Extension\ExtensionDiscovery;
+use OSC\Cli\GlobalOption;
+use OSC\Cli\GlobalOptions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -22,15 +26,26 @@ use Tests\Cli\Extension\Fixtures\UnprefixedCommand;
 
 #[CoversClass(ExtensionDiscovery::class)]
 #[CoversClass(DiscoveredExtensions::class)]
+#[CoversClass(DiscoveredExtensionsBuilder::class)]
+#[UsesClass(DefinitionRefused::class)]
 #[UsesClass(ExtensionCommandAdapter::class)]
+#[UsesClass(GlobalOptions::class)]
+#[UsesClass(GlobalOption::class)]
 class ExtensionDiscoveryTest extends TestCase
 {
     private const BUILT_IN_NAMES = ['module:list', 'core:status', 'self-update'];
-    private const GLOBAL_FLAGS = ['-b', '--base-path', '--offline', '-q', '--quiet'];
-
     private function discover(array $modules, ?string $apiVersion = '0.1.0'): DiscoveredExtensions
     {
-        return (new ExtensionDiscovery($apiVersion))->discover($modules, self::BUILT_IN_NAMES, self::GLOBAL_FLAGS);
+        return (new ExtensionDiscovery($apiVersion))->discover($modules, self::BUILT_IN_NAMES, self::globalOptions());
+    }
+
+    /** Global options of each kind a command could clash with (the Application declares the real ones). */
+    private static function globalOptions(): GlobalOptions
+    {
+        return (new GlobalOptions())
+            ->add(new GlobalOption('-b --base-path <path>', 'Base path'))
+            ->add(new GlobalOption('--offline', 'Offline'))
+            ->add(new GlobalOption('-q --quiet', 'Quiet'));
     }
 
     /** @return string[] */
@@ -59,8 +74,8 @@ class ExtensionDiscoveryTest extends TestCase
             'missing' => ['Missing\Klass', 'Module Demo: Missing\Klass is left out: the class does not exist'],
             'no interface' => [NotACommand::class, 'Module Demo: ' . NotACommand::class . ' is left out: it does not implement OSC\Extension\Command'],
             'constructor throws' => [ThrowingConstructorCommand::class, 'Module Demo: ' . ThrowingConstructorCommand::class . ' is left out: it could not be created: boom'],
-            'configure throws' => [ThrowingConfigureCommand::class, 'Module Demo: ' . ThrowingConfigureCommand::class . ' is left out: bad config'],
-            'no name' => [NamelessCommand::class, 'Module Demo: ' . NamelessCommand::class . ' is left out: declares no command name.'],
+            'configure throws' => [ThrowingConfigureCommand::class, 'Module Demo: ' . ThrowingConfigureCommand::class . ' is left out: its configure() failed: bad config'],
+            'no name' => [NamelessCommand::class, 'Module Demo: ' . NamelessCommand::class . ' is left out: it declares no command name'],
         ];
     }
 
@@ -81,10 +96,10 @@ class ExtensionDiscoveryTest extends TestCase
             'Module Demo: ' . ReservedPrefixCommand::class . " is left out: its prefix 'module:' belongs to omeka-s-cli's own commands",
         ], $found->warnings());
         $this->assertSame(
-            "module:hijack is provided by module Demo, but is left out: its prefix 'module:' belongs to omeka-s-cli's own commands",
-            $found->reasonFor('module:hijack')
+            ["module:hijack is provided by module Demo, but is left out: its prefix 'module:' belongs to omeka-s-cli's own commands"],
+            $found->notFoundReasons('module:hijack')
         );
-        $this->assertNull($found->reasonFor('demo:list'));
+        $this->assertSame([], $found->notFoundReasons('demo:list'));
     }
 
     private static function notPrefixName(string $name): string
@@ -134,8 +149,8 @@ class ExtensionDiscoveryTest extends TestCase
             $found->warnings()
         );
         $this->assertSame(
-            'demo:flag is provided by module Demo, but is left out: it declares --offline, a global option',
-            $found->reasonFor('demo:flag')
+            ['demo:flag is provided by module Demo, but is left out: it declares --offline, a global option'],
+            $found->notFoundReasons('demo:flag')
         );
     }
 
@@ -152,6 +167,17 @@ class ExtensionDiscoveryTest extends TestCase
         );
     }
 
+    public function testAConfigThatIsNotAnArrayIsLeftOut(): void
+    {
+        $found = $this->discover(['Demo' => 'Demo\Cli\ListCommand']);
+        $this->assertSame([], $found->commands());
+        $this->assertSame(
+            ['Module Demo: its extension commands are left out: omeka_s_cli is not an array'],
+            $found->warnings()
+        );
+        $this->assertSame($found->warnings(), $found->notFoundReasons('other:name'));
+    }
+
     public function testCommandsIsNotAList(): void
     {
         $found = $this->discover(['Demo' => ['commands' => 'Demo\Cli']]);
@@ -160,7 +186,7 @@ class ExtensionDiscoveryTest extends TestCase
             ['Module Demo: its extension commands are left out: omeka_s_cli.commands is not a list of class names'],
             $found->warnings()
         );
-        $this->assertSame($found->warnings(), $found->moduleReasons());
+        $this->assertSame($found->warnings(), $found->notFoundReasons('other:name'));
     }
 
     public static function apiConstraints(): array
@@ -186,8 +212,8 @@ class ExtensionDiscoveryTest extends TestCase
         }
         $this->assertSame([], $found->commands());
         $this->assertSame(["Module Demo: its extension commands are left out: {$reason}"], $found->warnings());
-        $this->assertSame("demo:list is provided by module Demo, but is left out: {$reason}", $found->reasonFor('demo:list'));
-        $this->assertSame([], $found->moduleReasons());
+        $this->assertSame(["demo:list is provided by module Demo, but is left out: {$reason}"], $found->notFoundReasons('demo:list'));
+        $this->assertSame([], $found->notFoundReasons('other:name'));
     }
 
     public function testTwoModulesWithDifferentApiConstraints(): void
@@ -197,10 +223,10 @@ class ExtensionDiscoveryTest extends TestCase
             'B' => ['api' => '^2.0', 'commands' => [DemoShowCommand::class]],
         ]);
         $this->assertSame(['demo:list'], self::names($found));
-        $this->assertNull($found->reasonFor('demo:list'));
+        $this->assertSame([], $found->notFoundReasons('demo:list'));
         $this->assertSame(
-            'demo:show is provided by module B, but is left out: it needs extension API ^2.0; this omeka-s-cli provides 0.1.0',
-            $found->reasonFor('demo:show')
+            ['demo:show is provided by module B, but is left out: it needs extension API ^2.0; this omeka-s-cli provides 0.1.0'],
+            $found->notFoundReasons('demo:show')
         );
     }
 
@@ -209,14 +235,14 @@ class ExtensionDiscoveryTest extends TestCase
         $found = $this->discover(['Demo' => ['api' => '^2.0', 'commands' => [ThrowingConfigureCommand::class]]]);
         $warning = 'Module Demo: its extension commands are left out: it needs extension API ^2.0; this omeka-s-cli provides 0.1.0';
         $this->assertSame([$warning], $found->warnings());
-        $this->assertSame([$warning], $found->moduleReasons());
+        $this->assertSame([$warning], $found->notFoundReasons('other:name'));
     }
 
     public function testWithInstalledApiVersionChecksAgainstTheInstalledPackage(): void
     {
         $installed = ltrim((string) InstalledVersions::getPrettyVersion('omeka-s-contrib/omeka-s-cli-extension'), 'v');
         $found = ExtensionDiscovery::withInstalledApiVersion()
-            ->discover(['Demo' => ['api' => '^99', 'commands' => [DemoListCommand::class]]], self::BUILT_IN_NAMES, self::GLOBAL_FLAGS);
+            ->discover(['Demo' => ['api' => '^99', 'commands' => [DemoListCommand::class]]], self::BUILT_IN_NAMES, self::globalOptions());
         $this->assertSame(
             ["Module Demo: its extension commands are left out: it needs extension API ^99; this omeka-s-cli provides {$installed}"],
             $found->warnings()

@@ -81,7 +81,7 @@ class OmekaInstanceFactory
     {
         $config = require $path . '/application/config/application.config.php';
         if (isset($config['connection'])) {
-            $config['connection']['driverOptions'][\PDO::ATTR_TIMEOUT] ??= self::CONNECT_TIMEOUT;
+            $config['connection']['driverOptions'][\PDO::ATTR_TIMEOUT] ??= static::CONNECT_TIMEOUT;
         }
         return $config;
     }

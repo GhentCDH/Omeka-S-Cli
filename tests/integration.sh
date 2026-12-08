@@ -317,15 +317,16 @@ assert_success "--base-path= after the name, from /tmp" \
 assert_success "-b before the name, from /tmp" \
     bash -c "cd /tmp && $CLI -b /var/www/omeka-s cli-test:hello Ada --json 2>/dev/null | jq -e '.[0].name == \"Ada\"'"
 assert_fail "a command whose module needs a future extension API is not found"   $CLI cli-future:run
-assert_output_contains "and the not-found message says why" \
-    "cli-future:run is provided by module CliTestFuture, but is left out: it needs extension API ^99; this omeka-s-cli provides 0.1.1" \
-    $CLI cli-future:run
+assert_success "and the not-found message says why" \
+    bash -c "$CLI cli-future:run 2>&1 | grep -qE 'cli-future:run is provided by module CliTestFuture, but is left out: it needs extension API \\^99; this omeka-s-cli provides [0-9]+\\.[0-9]+\\.[0-9]+'"
 
 assert_fail "--skip-extensions: an extension command is not found"   $CLI cli-test:hello Ada --skip-extensions
 assert_output_contains "--skip-extensions: the not-found message says why" "Extension commands are off" \
     $CLI cli-test:hello Ada --skip-extensions
 assert_output_contains "OMEKA_S_CLI_SKIP_EXTENSIONS=1: the not-found message says why" "Extension commands are off" \
     env OMEKA_S_CLI_SKIP_EXTENSIONS=1 $CLI cli-test:hello Ada
+assert_success "--skip-extensions: a typo of a built-in gets no note about extension commands" \
+    bash -c "! $CLI lst --skip-extensions 2>&1 | grep -q 'Extension commands'"
 assert_success "--skip-extensions: the command list lacks extension commands" \
     bash -c "out=\$($CLI --skip-extensions 2>/dev/null) && echo \"\$out\" | grep -q module:list && ! echo \"\$out\" | grep -q cli-test:hello"
 
@@ -339,6 +340,8 @@ assert_success "unreachable database: the command list shows the built-ins, in t
 assert_output_contains "unreachable database: an extension command says why it is missing" \
     "Extension commands could not be loaded" \
     timeout 15 $CLI cli-test:hello Ada
+assert_success "unreachable database: --debug shows where loading failed" \
+    bash -c "timeout 15 $CLI cli-test:hello Ada --debug 2>&1 | grep -q '^#0 '"
 run "restore database.ini"   cp /tmp/osc-extensions-database.ini /var/www/omeka-s/config/database.ini
 
 assert_success "outside an Omeka S the command list shows the built-ins only" \

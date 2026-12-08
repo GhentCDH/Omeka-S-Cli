@@ -41,7 +41,8 @@ List the command classes under `omeka_s_cli` in the module's `config/module.conf
 
 omeka-s-cli reads this from the active modules only. The optional `api` is a Composer version
 constraint on the extension package: when the omeka-s-cli in use provides a version outside it, the
-module's commands are left out with a warning. The web interface never loads the command classes.
+module's commands are left out with a warning. As in Composer, `^0.1` allows 0.1.x but not 0.2. The web
+interface never loads the command classes.
 
 ## Run it
 
@@ -102,12 +103,13 @@ Module Greeting: Greeting\Cli\Missing is left out: the class does not exist
 ```
 
 When you type the name of a command that was left out, "Command … not found" says why, for example
-that its module needs another version of the extension API. When Omeka S can't be started (not
-installed, database unreachable), it says that extension commands could not be loaded; built-in
-commands keep working.
+that its module needs another version of the extension API. That is so for a name an extension command
+can have (`prefix:name`, with a prefix omeka-s-cli doesn't use); a command declared with another name is
+only reported in the warnings. When Omeka S can't be started (not installed, database unreachable), it
+says that extension commands could not be loaded; built-in commands keep working.
 
-omeka-s-cli starts Omeka S to find extension commands only for a name it doesn't know, and for the
-command list. A class with a PHP error that stops PHP itself can break both; turn extension commands
+omeka-s-cli starts Omeka S to find extension commands only for a name in `prefix:name` form that isn't
+one of its own, and for the command list. A class with a PHP error that stops PHP itself can break both; turn extension commands
 off to get the built-in commands back while you fix it, with `--skip-extensions` or
 `OMEKA_S_CLI_SKIP_EXTENSIONS=1`:
 

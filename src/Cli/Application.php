@@ -5,6 +5,7 @@ use Ahc\Cli\Input\Command;
 use Ahc\Cli\Output\Writer;
 use InvalidArgumentException;
 use LogicException;
+use OSC\Cli\Extension\DiscoveredExtensions;
 use OSC\Cli\Extension\ExtensionDiscovery;
 use OSC\Cli\Extension\ExtensionLoader;
 use OSC\Commands\AbstractCommand;
@@ -21,8 +22,8 @@ class Application extends \Ahc\Cli\Application
     /** The options every command shares: declared here, taken out of argv before a command is chosen. */
     private GlobalOptions $globalOptions;
 
-    /** The loader of this run's extension commands; null until they are loaded. */
-    private ?ExtensionLoader $extensionLoader = null;
+    /** What loading this run's extension commands gave; null until they are loaded. */
+    private ?DiscoveredExtensions $extensions = null;
 
     public function __construct(protected string $name, protected string $version = '0.0.1', ?callable $onExit = null)    {
         // before the parent adds its default command, which keeps adhocore's own (unreachable) -v
@@ -63,7 +64,7 @@ class Application extends \Ahc\Cli\Application
             ->globalOption(
                 '--skip-extensions',
                 'Do not load commands from Omeka S modules',
-                env: 'OMEKA_S_CLI_SKIP_EXTENSIONS',
+                env: ExtensionLoader::SKIP_ENV,
             )
             ->globalOption(
                 '--verbosity <level>',
@@ -114,13 +115,10 @@ class Application extends \Ahc\Cli\Application
      */
     public function add(Command $command, string $alias = '', bool $default = false): self
     {
-        $globalFlags = $this->globalOptions->flags();
-        foreach ($command->allOptions() as $option) {
-            foreach ([$option->short(), $option->long()] as $flag) {
-                if (in_array($flag, $globalFlags, true)) {
-                    throw new LogicException("Command '{$command->name()}' declares {$flag}, a global option.");
-                }
-            }
+        try {
+            $this->globalOptions->assertFlagsFree($command);
+        } catch (InvalidArgumentException $e) {
+            throw new LogicException("Command '{$command->name()}' is refused: {$e->getMessage()}.", 0, $e);
         }
         return parent::add($command, $alias, $default);
     }
@@ -136,7 +134,8 @@ class Application extends \Ahc\Cli\Application
         $this->applyProcessSettings();
 
         if ($this->isExtensionName($rest[1] ?? null)) {
-            $this->reportExtensionWarnings($this->addExtensionCommands());
+            $this->addExtensionCommands();
+            $this->reportExtensionWarnings();
         }
 
         return parent::handle($rest);
@@ -169,30 +168,25 @@ class Application extends \Ahc\Cli\Application
 
     /**
      * Add the extension commands of this run's Omeka S, once. Nothing happens with --skip-extensions:
-     * Omeka S is not even looked for.
-     *
-     * @return string[] The warnings about the commands left out, for the caller to report when it suits it
+     * Omeka S is not even looked for. Its warnings are left for the caller to report when it suits it.
      */
-    private function addExtensionCommands(): array
+    private function addExtensionCommands(): void
     {
-        if ($this->extensionLoader !== null || $this->globalOptions->value('skipExtensions')) {
-            return [];
+        if ($this->extensions !== null || $this->globalOptions->value('skipExtensions')) {
+            return;
         }
-        $this->extensionLoader = $this->newExtensionLoader($this->globalOptions->value('basePath'));
-        $found = $this->extensionLoader->load(array_keys($this->commands()), $this->globalOptions->flags());
-        foreach ($found?->commands() ?? [] as $command) {
+        $loader = $this->newExtensionLoader($this->globalOptions->value('basePath'));
+        $this->extensions = $loader->load(array_keys($this->commands()), $this->globalOptions);
+        foreach ($this->extensions->commands() as $command) {
             $this->add($command);
         }
-        return $found?->warnings() ?? [];
     }
 
-    /**
-     * @param string[] $warnings Shown on stderr at this run's verbosity
-     */
-    private function reportExtensionWarnings(array $warnings): void
+    /** The warnings about the extension commands left out, on stderr at this run's verbosity. */
+    private function reportExtensionWarnings(): void
     {
         $reporter = new Reporter($this->messageWriter(), fn (): int => $this->verbosity());
-        foreach ($warnings as $warning) {
+        foreach ($this->extensions?->warnings() ?? [] as $warning) {
             $reporter->warning($warning);
         }
     }
@@ -233,6 +227,10 @@ class Application extends \Ahc\Cli\Application
         foreach ($this->notFoundReasons($name) as $line) {
             $this->messageWriter()->write(UrlCredentials::redact($line), true);
         }
+        $failure = $this->extensions?->failure();
+        if ($failure !== null && $this->globalOptions->value('debug')) {
+            $this->messageWriter()->write(UrlCredentials::redact($failure->getTraceAsString()), true);
+        }
 
         return ($this->onExit)(127);
     }
@@ -240,10 +238,14 @@ class Application extends \Ahc\Cli\Application
     /** @return string[] */
     private function notFoundReasons(string $name): array
     {
-        if ($this->globalOptions->value('skipExtensions')) {
-            return ['Extension commands are off (--skip-extensions or OMEKA_S_CLI_SKIP_EXTENSIONS).'];
+        if (!$this->isExtensionName($name)) {
+            return [];
         }
-        return $this->extensionLoader?->notFoundReasons($name) ?? [];
+        if ($this->globalOptions->value('skipExtensions')) {
+            $option = $this->globalOptions->option('skipExtensions');
+            return ["Extension commands are off ({$option->long()} or {$option->env()})."];
+        }
+        return $this->extensions?->notFoundReasons($name) ?? [];
     }
 
     /**
@@ -267,7 +269,7 @@ class Application extends \Ahc\Cli\Application
      */
     public function showDefaultHelp(): mixed
     {
-        $extensionWarnings = $this->addExtensionCommands();
+        $this->addExtensionCommands();
         $writer = $this->io()->writer();
         if ($this->logo) {
             $writer->logo($this->logo, true);
@@ -275,7 +277,7 @@ class Application extends \Ahc\Cli\Application
         $this->outputHelper()
             ->showCommandsHelp($this->commands(), "{$this->name}, " . t('version') . " {$this->version}")
             ->showGlobalOptionsHelp($this->globalOptions, $this->commands['__default__'], t('Run `<command> --help` for specific help'));
-        $this->reportExtensionWarnings($extensionWarnings);
+        $this->reportExtensionWarnings();
 
         return ($this->onExit)();
     }

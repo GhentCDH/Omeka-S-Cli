@@ -2,34 +2,45 @@
 
 namespace OSC\Cli\Extension;
 
+use OSC\Cli\GlobalOptions;
+use OSC\Exceptions\OmekaNotInstalledException;
+use OSC\Extension\Command;
+use OSC\Extension\Context;
+use OSC\Extension\Definition;
+use OSC\Extension\Input;
+use OSC\Extension\Omeka;
+use OSC\Extension\Output;
+use OSC\Extension\OutputFormat;
+use OSC\Extension\Reporter;
+use OSC\Extension\Verbosity;
 use OSC\Omeka\ModuleApi;
 use OSC\Omeka\OmekaContext;
 
 /**
  * Loads the extension commands of an Omeka S: starts it, reads its active modules' omeka_s_cli config
- * and hands it to the discovery. Loading never throws: a failure is kept to explain a "command not found",
- * so built-in commands keep working whatever state the Omeka S is in.
+ * and hands it to the discovery. Loading never throws: a failure is a result too (DiscoveredExtensions::failed()),
+ * which explains a "command not found", so built-in commands keep working whatever state the Omeka S is in.
  */
 final class ExtensionLoader
 {
     /** Where a module declares its extension commands, in its own config. */
     private const CONFIG_KEY = 'omeka_s_cli';
 
-    /** The extension contract types, loaded from omeka-s-cli before any module's autoloader exists. */
-    private const CONTRACT_INTERFACES = [
-        \OSC\Extension\Command::class,
-        \OSC\Extension\Definition::class,
-        \OSC\Extension\Input::class,
-        \OSC\Extension\Context::class,
-        \OSC\Extension\Reporter::class,
-        \OSC\Extension\Output::class,
-        \OSC\Extension\Omeka::class,
+    /** The environment variable that turns extension commands off, like --skip-extensions. */
+    public const SKIP_ENV = 'OMEKA_S_CLI_SKIP_EXTENSIONS';
+
+    /** Every type of the extension contracts, loaded from omeka-s-cli before any module's autoloader exists. */
+    public const CONTRACT_TYPES = [
+        Command::class,
+        Context::class,
+        Definition::class,
+        Input::class,
+        Omeka::class,
+        Output::class,
+        OutputFormat::class,
+        Reporter::class,
+        Verbosity::class,
     ];
-
-    private ?DiscoveredExtensions $found = null;
-
-    /** Why loading failed; null when it did not. */
-    private ?string $failure = null;
 
     public function __construct(private readonly OmekaContext $context, private readonly ExtensionDiscovery $discovery)
     {
@@ -37,40 +48,21 @@ final class ExtensionLoader
 
     /**
      * @param string[] $builtInNames The names of the commands already registered
-     * @param string[] $globalFlags The Application's global option flags
-     * @return DiscoveredExtensions|null What was found; null when loading failed (see notFoundReasons())
+     * @param GlobalOptions $globalOptions The options every command shares, whose flags a command may not declare
      */
-    public function load(array $builtInNames, array $globalFlags): ?DiscoveredExtensions
+    public function load(array $builtInNames, GlobalOptions $globalOptions): DiscoveredExtensions
     {
         try {
-            $this->found = $this->discovery->discover($this->moduleConfigs(), $builtInNames, $globalFlags);
+            return $this->discovery->discover($this->moduleConfigs(), $builtInNames, $globalOptions);
         } catch (\Throwable $e) {
-            $this->failure = $e->getMessage();
+            return DiscoveredExtensions::failed($e);
         }
-        return $this->found;
-    }
-
-    /**
-     * Why $name may be missing, for a "command not found": the reason an extension command by that name
-     * is left out, else the modules left out before their names were known, else why loading failed.
-     *
-     * @return string[]
-     */
-    public function notFoundReasons(string $name): array
-    {
-        if ($this->found !== null) {
-            $reason = $this->found->reasonFor($name);
-            return $reason !== null ? [$reason] : $this->found->moduleReasons();
-        }
-        if ($this->failure !== null) {
-            return ["Extension commands could not be loaded: {$this->failure}"];
-        }
-        return [];
     }
 
     /**
      * @return array<string, mixed> Active module name => its omeka_s_cli config, null when it has none
-     * @throws ExtensionsUnavailable When no Omeka S is found, or it is not installed
+     * @throws ExtensionsUnavailable When no Omeka S is found
+     * @throws OmekaNotInstalledException When it is not installed
      * @throws \Exception When the base path is invalid or Omeka S fails to start
      */
     private function moduleConfigs(): array
@@ -80,9 +72,7 @@ final class ExtensionLoader
         }
         $this->loadContractTypes();
         $instance = $this->context->bootstrappedInstance();
-        if (!$instance->getStatus()->isInstalled()) {
-            throw new ExtensionsUnavailable('Omeka S is not installed');
-        }
+        $instance->assertInstalled();
 
         return (new ModuleApi($instance))->moduleConfigs(self::CONFIG_KEY);
     }
@@ -93,9 +83,8 @@ final class ExtensionLoader
      */
     private function loadContractTypes(): void
     {
-        foreach (self::CONTRACT_INTERFACES as $interface) {
-            interface_exists($interface);
+        foreach (self::CONTRACT_TYPES as $type) {
+            interface_exists($type) || enum_exists($type);
         }
-        enum_exists(\OSC\Extension\OutputFormat::class);
     }
 }

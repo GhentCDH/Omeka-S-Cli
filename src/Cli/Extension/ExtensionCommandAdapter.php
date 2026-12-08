@@ -31,21 +31,23 @@ class ExtensionCommandAdapter extends AbstractCommand
     /** @var array<string, array{flag: string, needsValue: bool, filter: ?callable, default: mixed}> name => value option */
     private array $valueOptions = [];
 
+    /**
+     * @throws DefinitionRefused With the reason the definition can't be replayed
+     */
     public function __construct(private readonly Command $extension)
     {
-        $class = $extension::class;
         $definition = new ExtensionDefinition();
         $extension->configure($definition);
         $name = $definition->declaredName();
         if ($name === null) {
-            throw new \InvalidArgumentException("{$class} declares no command name.");
+            throw new DefinitionRefused('it declares no command name');
         }
 
         try {
             parent::__construct($name, $definition->declaredDescription());
             $this->outputFormats(...$definition->declaredFormats());
         } catch (AdhocoreException $e) {
-            throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
+            throw new DefinitionRefused($e->getMessage(), 0, $e);
         }
 
         foreach ($definition->declaredParameters() as $parameter) {
@@ -75,7 +77,7 @@ class ExtensionCommandAdapter extends AbstractCommand
         $context = new ExtensionContext(
             new ExtensionReporter($this->reporter()),
             $this->output(),
-            fn () => $this->getOmekaInstance(),
+            $this->omekaContext(),
             $this->isOffline(),
         );
 
@@ -105,30 +107,28 @@ class ExtensionCommandAdapter extends AbstractCommand
         try {
             $this->argument($raw, $description, $default);
         } catch (AdhocoreException $e) {
-            $class = $this->extension::class;
-            throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
+            throw new DefinitionRefused($e->getMessage(), 0, $e);
         }
         $this->declaredNames[] = array_key_last($this->allArguments());
     }
 
     private function replayOption(string $raw, string $description, ?callable $filter, mixed $default): void
     {
-        $class = $this->extension::class;
         // adhocore reads the second word as the long flag, and '<n>' would make the option mandatory:
         // it gets the flags only, and the value rules are ours (see the class comment)
         $words = preg_split('/[\s,|]+/', trim($raw));
         $flags = implode(' ', array_filter($words, fn ($word) => str_starts_with($word, '-')));
         if ($flags === '') {
-            throw new \InvalidArgumentException("{$class}: option '{$raw}' has no flag.");
+            throw new DefinitionRefused("option '{$raw}' has no flag");
         }
         $option = new PlainOption($flags);
         if (str_contains($raw, '...')) {
             $repeating = '[' . ltrim($option->long(), '-') . '...]';
-            throw new \InvalidArgumentException("{$class}: option '{$raw}' takes one value; only an argument can repeat, e.g. '{$repeating}'.");
+            throw new DefinitionRefused("option '{$raw}' takes one value; only an argument can repeat, e.g. '{$repeating}'");
         }
         foreach (array_unique([$option->short(), $option->long()]) as $flag) {
             if (in_array($flag, $this->takenFlags(), true)) {
-                throw new \InvalidArgumentException("{$class}: option '{$raw}' uses {$flag}, which is already taken.");
+                throw new DefinitionRefused("option '{$raw}' uses {$flag}, which is already taken");
             }
         }
 
@@ -141,7 +141,7 @@ class ExtensionCommandAdapter extends AbstractCommand
                 // the switch is true when given; a bool keeps the parser from taking the next word
                 : new PlainOption($flags, $description, false, fn () => true));
         } catch (AdhocoreException $e) {
-            throw new \InvalidArgumentException("{$class}: {$e->getMessage()}", 0, $e);
+            throw new DefinitionRefused($e->getMessage(), 0, $e);
         }
         if ($takesValue) {
             $this->valueOptions[$option->attributeName()] = [

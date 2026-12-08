@@ -5,6 +5,7 @@ use Ahc\Cli\Output\Writer;
 use OSC\Cli\Application;
 use OSC\Cli\Colors;
 use OSC\Cli\Extension\DiscoveredExtensions;
+use OSC\Cli\Extension\DiscoveredExtensionsBuilder;
 use OSC\Cli\Extension\ExtensionCommandAdapter;
 use OSC\Cli\Extension\ExtensionDiscovery;
 use OSC\Cli\Extension\ExtensionLoader;
@@ -55,6 +56,7 @@ class ExtensionsTestApplication extends Application
 #[UsesClass(ExtensionLoader::class)]
 #[UsesClass(ExtensionsUnavailable::class)]
 #[UsesClass(ExtensionDiscovery::class)]
+#[UsesClass(DiscoveredExtensionsBuilder::class)]
 #[UsesClass(DiscoveredExtensions::class)]
 #[UsesClass(ExtensionCommandAdapter::class)]
 #[UsesClass(OmekaContext::class)]
@@ -65,7 +67,8 @@ class ApplicationExtensionsTest extends TestCase
     use FakeOmekaDir;
     use FakeOmekaInstance;
 
-    private const SKIP_ENV = 'OMEKA_S_CLI_SKIP_EXTENSIONS';
+    /** A module whose second command class does not exist: one warning. */
+    private const WITH_A_MISSING_CLASS = ['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]];
 
     private string $dataFile;
     private string $messagesFile;
@@ -76,8 +79,8 @@ class ApplicationExtensionsTest extends TestCase
     {
         $this->dataFile = tempnam(sys_get_temp_dir(), 'osc-app-ext-data-');
         $this->messagesFile = tempnam(sys_get_temp_dir(), 'osc-app-ext-msg-');
-        $this->skipEnv = getenv(self::SKIP_ENV);
-        putenv(self::SKIP_ENV);
+        $this->skipEnv = getenv(ExtensionLoader::SKIP_ENV);
+        putenv(ExtensionLoader::SKIP_ENV);
     }
 
     protected function tearDown(): void
@@ -87,7 +90,7 @@ class ApplicationExtensionsTest extends TestCase
         $this->removeFakeOmekaDirs();
         Colors::reset();
         Offline::setEnabled(false);
-        putenv($this->skipEnv === false ? self::SKIP_ENV : self::SKIP_ENV . "={$this->skipEnv}");
+        putenv($this->skipEnv === false ? ExtensionLoader::SKIP_ENV : ExtensionLoader::SKIP_ENV . "={$this->skipEnv}");
     }
 
     /**
@@ -194,10 +197,18 @@ class ApplicationExtensionsTest extends TestCase
         $this->assertSame([], $app->basePaths);
         $this->assertStringContainsString('Extension commands are off (--skip-extensions or OMEKA_S_CLI_SKIP_EXTENSIONS).', $this->messages());
 
-        putenv(self::SKIP_ENV . '=1');
+        putenv(ExtensionLoader::SKIP_ENV . '=1');
         $app = $this->app();
         $this->assertSame(127, $app->handle(['omeka-s-cli', 'demo:list']));
         $this->assertSame([], $app->basePaths);
+    }
+
+    /** With extension commands off, a name that can't be one gets no note about them. */
+    public function testTheOptOutSaysNothingForATypo(): void
+    {
+        $this->assertSame(127, $this->app()->handle(['omeka-s-cli', 'lst', '--skip-extensions']));
+        $this->assertStringContainsString('Command lst not found', $this->data());
+        $this->assertStringNotContainsString('Extension commands', $this->messages());
     }
 
     public function testATypoOfABuiltInStaysAPlainTypo(): void
@@ -223,6 +234,14 @@ class ApplicationExtensionsTest extends TestCase
         $app = $this->app(isInstalled: false);
         $this->assertSame(127, $app->handle(['omeka-s-cli', 'demo:list']));
         $this->assertStringContainsString('Extension commands could not be loaded: Omeka S is not installed', $this->messages());
+        $this->assertStringNotContainsString('#0 ', $this->messages());
+    }
+
+    public function testALoadFailureShowsItsTraceWithDebug(): void
+    {
+        $this->assertSame(127, $this->app(isInstalled: false)->handle(['omeka-s-cli', 'demo:list', '--debug']));
+        $this->assertStringContainsString('Extension commands could not be loaded: Omeka S is not installed', $this->messages());
+        $this->assertStringContainsString('#0 ', $this->messages());
     }
 
     public static function quietLines(): array
@@ -235,7 +254,7 @@ class ApplicationExtensionsTest extends TestCase
 
     public function testWarningsAreShown(): void
     {
-        $app = $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]]);
+        $app = $this->app(self::WITH_A_MISSING_CLASS);
         $this->assertSame(3, $app->handle(['omeka-s-cli', 'demo:list']));
         $this->assertStringContainsString('Module Demo: Missing\Klass is left out: the class does not exist', $this->messages());
     }
@@ -243,14 +262,14 @@ class ApplicationExtensionsTest extends TestCase
     #[DataProvider('quietLines')]
     public function testWarningsAreSilencedByQuiet(array $line): void
     {
-        $app = $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]]);
+        $app = $this->app(self::WITH_A_MISSING_CLASS);
         $this->assertSame(3, $app->handle(['omeka-s-cli', ...$line]));
         $this->assertStringNotContainsString('Module Demo', $this->messages());
     }
 
     public function testWarningsStayOffTheData(): void
     {
-        $app = $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]]);
+        $app = $this->app(self::WITH_A_MISSING_CLASS);
         $this->assertSame(3, $app->handle(['omeka-s-cli', 'demo:list', '--json']));
         $this->assertStringNotContainsString('Module Demo', $this->data());
         $this->assertStringContainsString('Module Demo: Missing\Klass is left out', $this->messages());
@@ -296,13 +315,13 @@ class ApplicationExtensionsTest extends TestCase
 
     public function testTheListPrintsWarnings(): void
     {
-        $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]])->handle(['omeka-s-cli']);
+        $this->app(self::WITH_A_MISSING_CLASS)->handle(['omeka-s-cli']);
         $this->assertStringContainsString('Module Demo: Missing\Klass is left out: the class does not exist', $this->messages());
     }
 
     public function testTheListPrintsNoWarningsWhenQuiet(): void
     {
-        $this->app(['Demo' => ['commands' => [DemoListCommand::class, 'Missing\Klass']]])->handle(['omeka-s-cli', '-q']);
+        $this->app(self::WITH_A_MISSING_CLASS)->handle(['omeka-s-cli', '-q']);
         $this->assertSame('', $this->messages());
     }
 

@@ -5,6 +5,7 @@ use Ahc\Cli\Output\Writer;
 use LogicException;
 use OSC\Cli\Application;
 use OSC\Cli\ColorMode;
+use OSC\Cli\Extension\ExtensionLoader;
 use OSC\Cli\Colors;
 use OSC\Cli\GlobalOption;
 use OSC\Cli\HelpWriter;
@@ -31,8 +32,8 @@ class ApplicationGlobalOptionsTest extends TestCase
         $this->file = tempnam(sys_get_temp_dir(), 'osc-app-global-');
         $this->offline = getenv(Offline::ENV);
         putenv(Offline::ENV);
-        $this->skipExtensions = getenv('OMEKA_S_CLI_SKIP_EXTENSIONS');
-        putenv('OMEKA_S_CLI_SKIP_EXTENSIONS');
+        $this->skipExtensions = getenv(ExtensionLoader::SKIP_ENV);
+        putenv(ExtensionLoader::SKIP_ENV);
     }
 
     protected function tearDown(): void
@@ -41,7 +42,7 @@ class ApplicationGlobalOptionsTest extends TestCase
         Colors::reset();
         Offline::setEnabled(false);
         putenv($this->offline === false ? Offline::ENV : Offline::ENV . "={$this->offline}");
-        putenv($this->skipExtensions === false ? 'OMEKA_S_CLI_SKIP_EXTENSIONS' : "OMEKA_S_CLI_SKIP_EXTENSIONS={$this->skipExtensions}");
+        putenv(ExtensionLoader::SKIP_ENV . ($this->skipExtensions === false ? '' : "={$this->skipExtensions}"));
     }
 
     private function app(): Application
@@ -93,7 +94,7 @@ class ApplicationGlobalOptionsTest extends TestCase
         $app->globalOptions()->parse(['omeka-s-cli', 'test:run', '--skip-extensions']);
         $this->assertTrue($app->globalOptions()->value('skipExtensions'));
 
-        putenv('OMEKA_S_CLI_SKIP_EXTENSIONS=1');
+        putenv(ExtensionLoader::SKIP_ENV . '=1');
         $this->assertTrue($this->app()->globalOptions()->value('skipExtensions'));
 
         $option = array_values(array_filter(
@@ -101,7 +102,7 @@ class ApplicationGlobalOptionsTest extends TestCase
             fn (GlobalOption $option) => $option->name() === 'skipExtensions'
         ))[0];
         $this->assertStringEndsWith(
-            '(also: OMEKA_S_CLI_SKIP_EXTENSIONS=1)',
+            '(also: ' . ExtensionLoader::SKIP_ENV . '=1)',
             (new HelpWriter(new Writer($this->file)))->globalOptionDescription($option)
         );
     }
@@ -192,7 +193,7 @@ class ApplicationGlobalOptionsTest extends TestCase
     public function testACommandDeclaringAGlobalFlagIsRefused(): void
     {
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage("Command 'test:bucket' declares -b, a global option.");
+        $this->expectExceptionMessage("Command 'test:bucket' is refused: it declares -b, a global option.");
         $this->app()->add(new class ('test:bucket') extends AbstractCommand {
             public function __construct(string $name)
             {

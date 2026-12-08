@@ -3,6 +3,7 @@
 namespace OSC\Cli;
 
 use Ahc\Cli\Helper\Normalizer;
+use Ahc\Cli\Input\Command;
 use InvalidArgumentException;
 use LogicException;
 
@@ -145,7 +146,25 @@ final class GlobalOptions
         return $arguments;
     }
 
-    private function option(string $name): GlobalOption
+    /**
+     * Check that $command leaves the global options' flags alone: they are taken out of argv before the
+     * command sees it.
+     *
+     * @throws InvalidArgumentException With the first flag it declares that a global option has
+     */
+    public function assertFlagsFree(Command $command): void
+    {
+        foreach ($command->allOptions() as $option) {
+            foreach ([$option->short(), $option->long()] as $flag) {
+                if (isset($this->byFlag[$flag])) {
+                    throw new InvalidArgumentException("it declares {$flag}, a global option");
+                }
+            }
+        }
+    }
+
+    /** @throws InvalidArgumentException For a name no option has */
+    public function option(string $name): GlobalOption
     {
         return $this->options[$name] ?? throw new InvalidArgumentException("Unknown global option '{$name}'.");
     }

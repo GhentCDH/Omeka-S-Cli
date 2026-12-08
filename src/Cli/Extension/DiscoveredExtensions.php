@@ -3,8 +3,9 @@
 namespace OSC\Cli\Extension;
 
 /**
- * What ExtensionDiscovery found: the extension commands to add, the warnings for what it left out, and
- * why a name the user may type is not there.
+ * What loading the extension commands gave: the commands to add, the warnings for what was left out, and
+ * why a name the user may type is not there. A failed load (no Omeka S, not installed, it can't start) is
+ * one too, without commands, which keeps its failure to explain a "command not found".
  */
 final readonly class DiscoveredExtensions
 {
@@ -13,13 +14,21 @@ final readonly class DiscoveredExtensions
      * @param string[] $warnings One line per command or module left out
      * @param array<string, string> $reasons Command name => why it is left out
      * @param string[] $moduleReasons Warnings for modules whose commands are left out without a known name
+     * @param \Throwable|null $failure Why loading failed; null when it did not
      */
     public function __construct(
         private array $commands,
         private array $warnings,
         private array $reasons,
         private array $moduleReasons,
+        private ?\Throwable $failure = null,
     ) {
+    }
+
+    /** A load that failed: nothing found, $failure explains every missing name. */
+    public static function failed(\Throwable $failure): self
+    {
+        return new self([], [], [], [], $failure);
     }
 
     /** @return ExtensionCommandAdapter[] */
@@ -34,20 +43,23 @@ final readonly class DiscoveredExtensions
         return $this->warnings;
     }
 
-    /** Why the extension command $name is left out, or null when no module left out a command by that name. */
-    public function reasonFor(string $name): ?string
+    public function failure(): ?\Throwable
     {
-        return $this->reasons[$name] ?? null;
+        return $this->failure;
     }
 
     /**
-     * The warnings for modules whose commands are left out before their names were known: one of them
-     * may be the command the user typed.
+     * Why $name may be missing, for a "command not found": why loading failed; else why a command by that
+     * name is left out; else the warnings for modules left out before their commands' names were known,
+     * since one of them may be the command typed.
      *
      * @return string[]
      */
-    public function moduleReasons(): array
+    public function notFoundReasons(string $name): array
     {
-        return $this->moduleReasons;
+        if ($this->failure !== null) {
+            return ["Extension commands could not be loaded: {$this->failure->getMessage()}"];
+        }
+        return isset($this->reasons[$name]) ? [$this->reasons[$name]] : $this->moduleReasons;
     }
 }

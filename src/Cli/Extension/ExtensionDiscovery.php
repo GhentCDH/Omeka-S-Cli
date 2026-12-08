@@ -5,6 +5,7 @@ namespace OSC\Cli\Extension;
 use Composer\InstalledVersions;
 use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
+use OSC\Cli\GlobalOptions;
 use OSC\Extension\Command;
 
 /**
@@ -16,13 +17,14 @@ use OSC\Extension\Command;
  *     'omeka_s_cli' => ['api' => '^0.1', 'commands' => [\MyModule\Cli\ListCommand::class]]
  *
  * A command is left out when its class can't be loaded or created, its definition is refused, its name
- * fails assertExtensionName(), an earlier module took its name, or it declares a global option's flag. A module's commands are all left out when its api constraint does
- * not allow the bundled contracts' version. Never overrides.
+ * fails assertExtensionName() (an earlier module took it, among others), or it declares a global option's
+ * flag. A module's commands are all left out when its config is not a list of class names, or its api
+ * constraint does not allow the bundled contracts' version. Never overrides.
  */
 final class ExtensionDiscovery
 {
     /** The package of the extension contracts, whose version a module's api constraint is checked against. */
-    private const API_PACKAGE = 'omeka-s-contrib/omeka-s-cli-extension';
+    public const API_PACKAGE = 'omeka-s-contrib/omeka-s-cli-extension';
 
     /**
      * An extension command's name: two words joined by exactly one ':', each a lowercase letter followed by
@@ -76,102 +78,107 @@ final class ExtensionDiscovery
     }
 
     /**
-     * @param array<string, array|null> $modules Module name => its omeka_s_cli config, in load order
+     * @param array<string, mixed> $modules Module name => its omeka_s_cli config (null: none), in load order
      * @param string[] $builtInNames The names of the commands already registered
-     * @param string[] $globalFlags The Application's global option flags
+     * @param GlobalOptions $globalOptions The options every command shares, whose flags a command may not declare
      */
-    public function discover(array $modules, array $builtInNames, array $globalFlags): DiscoveredExtensions
+    public function discover(array $modules, array $builtInNames, GlobalOptions $globalOptions): DiscoveredExtensions
     {
-        $commands = [];
-        $owners = [];
-        $warnings = [];
-        $reasons = [];
-        $moduleReasons = [];
-        $leaveOutName = function (string $name, string $module, string $reason) use (&$reasons, &$commands): void {
-            if (!isset($commands[$name]) && !isset($reasons[$name])) {
-                $reasons[$name] = "{$name} is provided by module {$module}, but is left out: {$reason}";
-            }
-        };
-
+        $found = new DiscoveredExtensionsBuilder();
         foreach ($modules as $module => $config) {
-            if (!is_array($config) || !isset($config['commands'])) {
+            if ($config === null) {
                 continue;
             }
-            $classes = $config['commands'];
-            if (!is_array($classes) || !array_is_list($classes) || array_filter($classes, fn ($class) => !is_string($class))) {
-                $warning = "Module {$module}: its extension commands are left out: omeka_s_cli.commands is not a list of class names";
-                $warnings[] = $warning;
-                $moduleReasons[] = $warning;
+            try {
+                $classes = $this->declaredClasses($config);
+            } catch (\InvalidArgumentException $e) {
+                $found->leaveOutModule($module, $e->getMessage());
                 continue;
             }
-
-            if (array_key_exists('api', $config) && ($reason = $this->apiMismatch($config['api'])) !== null) {
-                $warning = "Module {$module}: its extension commands are left out: {$reason}";
-                $warnings[] = $warning;
-                $learnedNames = array_filter(array_map(fn (string $class) => $this->declaredNameOf($class), $classes));
-                foreach ($learnedNames as $name) {
-                    $leaveOutName($name, $module, $reason);
+            if ($classes && array_key_exists('api', $config)) {
+                try {
+                    $this->assertApiSatisfied($config['api']);
+                } catch (\InvalidArgumentException $e) {
+                    $found->leaveOutModule($module, $e->getMessage(), $this->declaredNames($classes));
+                    continue;
                 }
-                if (!$learnedNames) {
-                    $moduleReasons[] = $warning;
-                }
-                continue;
             }
 
             foreach ($classes as $class) {
                 try {
                     $command = $this->adapt($class);
                 } catch (\InvalidArgumentException $e) {
-                    $warnings[] = "Module {$module}: {$class} is left out: {$e->getMessage()}";
+                    $found->leaveOut($module, $class, $e->getMessage());
                     continue;
                 }
-
-                $name = $command->name();
                 try {
-                    self::assertExtensionName($name, $builtInNames, $owners);
-                    $this->assertNoGlobalFlags($command, $globalFlags);
+                    self::assertExtensionName($command->name(), $builtInNames, $found->owners());
+                    $globalOptions->assertFlagsFree($command);
                 } catch (\InvalidArgumentException $e) {
-                    $warnings[] = "Module {$module}: {$class} is left out: {$e->getMessage()}";
-                    $leaveOutName($name, $module, $e->getMessage());
+                    $found->leaveOut($module, $class, $e->getMessage(), $command->name());
                     continue;
                 }
-                $commands[$name] = $command;
-                $owners[$name] = $module;
-                unset($reasons[$name]);
+                $found->add($module, $command);
             }
         }
 
-        return new DiscoveredExtensions(array_values($commands), $warnings, $reasons, $moduleReasons);
+        return $found->build();
     }
 
-    /** Why the module's api constraint keeps its commands out, or null when it allows this version. */
-    private function apiMismatch(mixed $constraint): ?string
+    /**
+     * @return string[] The command classes a module's config declares ([] when it declares none)
+     * @throws \InvalidArgumentException When the config is not an array, or its commands not a list of class names
+     */
+    private function declaredClasses(mixed $config): array
     {
-        $constraintText = is_string($constraint) ? $constraint : json_encode($constraint);
-        $invalid = "its api constraint '{$constraintText}' is not a valid version constraint";
-        if (!is_string($constraint)) {
-            return $invalid;
+        if (!is_array($config)) {
+            throw new \InvalidArgumentException('omeka_s_cli is not an array');
         }
+        $classes = $config['commands'] ?? [];
+        if (!is_array($classes) || !array_is_list($classes) || array_filter($classes, fn ($class) => !is_string($class))) {
+            throw new \InvalidArgumentException('omeka_s_cli.commands is not a list of class names');
+        }
+        return $classes;
+    }
+
+    /** @throws \InvalidArgumentException When the module's api constraint does not allow this omeka-s-cli */
+    private function assertApiSatisfied(mixed $constraint): void
+    {
+        if (!is_string($constraint) || !$this->isValidConstraint($constraint)) {
+            $constraintText = is_string($constraint) ? $constraint : json_encode($constraint);
+            throw new \InvalidArgumentException("its api constraint '{$constraintText}' is not a valid version constraint");
+        }
+        if ($this->apiVersion === null || !Semver::satisfies($this->apiVersion, $constraint)) {
+            $providedVersion = $this->apiVersion ?? 'an unknown version';
+            throw new \InvalidArgumentException("it needs extension API {$constraint}; this omeka-s-cli provides {$providedVersion}");
+        }
+    }
+
+    private function isValidConstraint(string $constraint): bool
+    {
         try {
             (new VersionParser())->parseConstraints($constraint);
-            if ($this->apiVersion !== null && Semver::satisfies($this->apiVersion, $constraint)) {
-                return null;
-            }
-        } catch (\Throwable) {
-            return $invalid;
+            return true;
+        } catch (\UnexpectedValueException) {
+            return false;
         }
-        return "it needs extension API {$constraint}; this omeka-s-cli provides " . ($this->apiVersion ?? 'an unknown version');
+    }
+
+    /**
+     * @param string[] $classes
+     * @return string[] The names the classes declare, leaving out each class that can't tell
+     */
+    private function declaredNames(array $classes): array
+    {
+        return array_values(array_filter(array_map(fn (string $class) => $this->declaredNameOf($class), $classes)));
     }
 
     /** The name a class declares, without adapting it; null when that fails in any way. */
     private function declaredNameOf(string $class): ?string
     {
         try {
-            if (!class_exists($class) || !is_subclass_of($class, Command::class)) {
-                return null;
-            }
             $definition = new ExtensionDefinition();
-            (new $class())->configure($definition);
+            $this->instantiate($class)->configure($definition);
             return $definition->declaredName();
         } catch (\Throwable) {
             return null;
@@ -180,6 +187,20 @@ final class ExtensionDiscovery
 
     /** @throws \InvalidArgumentException With the reason the class is left out */
     private function adapt(string $class): ExtensionCommandAdapter
+    {
+        $extension = $this->instantiate($class);
+        try {
+            return new ExtensionCommandAdapter($extension);
+        } catch (DefinitionRefused $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            // the module's own configure() failed
+            throw new \InvalidArgumentException("its configure() failed: {$e->getMessage()}", 0, $e);
+        }
+    }
+
+    /** @throws \InvalidArgumentException With the reason the class can't be used */
+    private function instantiate(string $class): Command
     {
         try {
             $isLoaded = class_exists($class);
@@ -193,42 +214,10 @@ final class ExtensionDiscovery
         if (!is_subclass_of($class, Command::class)) {
             throw new \InvalidArgumentException('it does not implement ' . Command::class);
         }
-
         try {
-            $extension = new $class();
+            return new $class();
         } catch (\Throwable $e) {
             throw new \InvalidArgumentException("it could not be created: {$e->getMessage()}", 0, $e);
-        }
-
-        try {
-            return new ExtensionCommandAdapter($extension);
-        } catch (\Throwable $e) {
-            $message = $e->getMessage();
-            foreach (["{$class}: ", "{$class} "] as $classPrefix) {
-                if (str_starts_with($message, $classPrefix)) {
-                    $message = substr($message, strlen($classPrefix));
-                    break;
-                }
-            }
-            throw new \InvalidArgumentException($message, 0, $e);
-        }
-    }
-
-    /**
-     * @param string[] $globalFlags The Application's global option flags
-     * @throws \InvalidArgumentException When the command declares one of them
-     */
-    private function assertNoGlobalFlags(ExtensionCommandAdapter $command, array $globalFlags): void
-    {
-        foreach ($command->allOptions() as $option) {
-            if (in_array($option->long(), ['--help', '--version'], true)) {
-                continue;
-            }
-            foreach ([$option->short(), $option->long()] as $flag) {
-                if (in_array($flag, $globalFlags, true)) {
-                    throw new \InvalidArgumentException("it declares {$flag}, a global option");
-                }
-            }
         }
     }
 }
