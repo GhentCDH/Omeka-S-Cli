@@ -2,10 +2,15 @@
 namespace OSC\Cli;
 
 use Ahc\Cli\Input\Command;
+use Ahc\Cli\Output\Writer;
 use InvalidArgumentException;
 use LogicException;
+use OSC\Cli\Extension\DiscoveredExtensions;
+use OSC\Cli\Extension\ExtensionDiscovery;
+use OSC\Cli\Extension\ExtensionLoader;
 use OSC\Commands\AbstractCommand;
 use OSC\Helper\Offline;
+use OSC\Omeka\OmekaContext;
 use OSC\Manager\AbstractManager;
 use Throwable;
 use OSC\Helper\UrlCredentials;
@@ -16,6 +21,9 @@ class Application extends \Ahc\Cli\Application
 {
     /** The options every command shares: declared here, taken out of argv before a command is chosen. */
     private GlobalOptions $globalOptions;
+
+    /** What loading this run's extension commands gave; null until they are loaded. */
+    private ?DiscoveredExtensions $extensions = null;
 
     public function __construct(protected string $name, protected string $version = '0.0.1', ?callable $onExit = null)    {
         // before the parent adds its default command, which keeps adhocore's own (unreachable) -v
@@ -52,6 +60,11 @@ class Application extends \Ahc\Cli\Application
                 '--offline',
                 'Do not contact the module/theme repositories or the Omeka version API',
                 env: Offline::ENV,
+            )
+            ->globalOption(
+                '--skip-extensions',
+                'Do not load commands from Omeka S modules',
+                env: ExtensionLoader::SKIP_ENV,
             )
             ->globalOption(
                 '--verbosity <level>',
@@ -102,13 +115,10 @@ class Application extends \Ahc\Cli\Application
      */
     public function add(Command $command, string $alias = '', bool $default = false): self
     {
-        $globalFlags = $this->globalOptions->flags();
-        foreach ($command->allOptions() as $option) {
-            foreach ([$option->short(), $option->long()] as $flag) {
-                if (in_array($flag, $globalFlags, true)) {
-                    throw new LogicException("Command '{$command->name()}' declares {$flag}, a global option.");
-                }
-            }
+        try {
+            $this->globalOptions->assertFlagsFree($command);
+        } catch (InvalidArgumentException $e) {
+            throw new LogicException("Command '{$command->name()}' is refused: {$e->getMessage()}.", 0, $e);
         }
         return parent::add($command, $alias, $default);
     }
@@ -123,6 +133,11 @@ class Application extends \Ahc\Cli\Application
         }
         $this->applyProcessSettings();
 
+        if ($this->isExtensionName($rest[1] ?? null)) {
+            $this->addExtensionCommands();
+            $this->reportExtensionWarnings();
+        }
+
         return parent::handle($rest);
     }
 
@@ -131,6 +146,62 @@ class Application extends \Ahc\Cli\Application
     {
         Colors::setMode(ColorMode::from($this->globalOptions->value('color')));
         Offline::setEnabled($this->globalOptions->value('offline'));
+    }
+
+    /**
+     * Whether $name may be an extension command's: not a built-in command or alias, and a name an
+     * extension command can have. When it can't, the reason is not shown: a typo of a built-in stays a
+     * plain "not found".
+     */
+    private function isExtensionName(?string $name): bool
+    {
+        if ($name === null || isset($this->commands[$name]) || isset($this->aliases[$name])) {
+            return false;
+        }
+        try {
+            ExtensionDiscovery::assertExtensionName($name, array_keys($this->commands()));
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Add the extension commands of this run's Omeka S, once. Nothing happens with --skip-extensions:
+     * Omeka S is not even looked for. Its warnings are left for the caller to report when it suits it.
+     */
+    private function addExtensionCommands(): void
+    {
+        if ($this->extensions !== null || $this->globalOptions->value('skipExtensions')) {
+            return;
+        }
+        $loader = $this->newExtensionLoader($this->globalOptions->value('basePath'));
+        $this->extensions = $loader->load(array_keys($this->commands()), $this->globalOptions);
+        foreach ($this->extensions->commands() as $command) {
+            $this->add($command);
+        }
+    }
+
+    /** The warnings about the extension commands left out, on stderr at this run's verbosity. */
+    private function reportExtensionWarnings(): void
+    {
+        $reporter = new Reporter($this->messageWriter(), fn (): int => $this->verbosity());
+        foreach ($this->extensions?->warnings() ?? [] as $warning) {
+            $reporter->warning($warning);
+        }
+    }
+
+    /** The loader for the Omeka S at $basePath (the --base-path value), else the one around the working directory. */
+    protected function newExtensionLoader(?string $basePath): ExtensionLoader
+    {
+        $workingDirectory = defined('OMEKA_S_CLI_CWD') ? OMEKA_S_CLI_CWD : getcwd();
+        return new ExtensionLoader(new OmekaContext($basePath, $workingDirectory), ExtensionDiscovery::withInstalledApiVersion());
+    }
+
+    /** Where the Application's own messages go (stderr); tests override it. */
+    protected function messageWriter(): Writer
+    {
+        return Reporter::stderrWriter();
     }
 
     public function doAction(Command $command): mixed
@@ -148,6 +219,35 @@ class Application extends \Ahc\Cli\Application
         }
     }
 
+    /** adhocore's "Command … not found", then why, when it may be an extension command that is left out. */
+    protected function notFound(): mixed
+    {
+        $name = $this->argv[1];
+        $this->outputHelper()->showCommandNotFound($name, array_keys($this->commands() + $this->aliases));
+        foreach ($this->notFoundReasons($name) as $line) {
+            $this->messageWriter()->write(UrlCredentials::redact($line), true);
+        }
+        $failure = $this->extensions?->failure();
+        if ($failure !== null && $this->globalOptions->value('debug')) {
+            $this->messageWriter()->write(UrlCredentials::redact($failure->getTraceAsString()), true);
+        }
+
+        return ($this->onExit)(127);
+    }
+
+    /** @return string[] */
+    private function notFoundReasons(string $name): array
+    {
+        if (!$this->isExtensionName($name)) {
+            return [];
+        }
+        if ($this->globalOptions->value('skipExtensions')) {
+            $option = $this->globalOptions->option('skipExtensions');
+            return ["Extension commands are off ({$option->long()} or {$option->env()})."];
+        }
+        return $this->extensions?->notFoundReasons($name) ?? [];
+    }
+
     /**
      * Report repositories that could not be reached while running the command.
      */
@@ -163,9 +263,13 @@ class Application extends \Ahc\Cli\Application
         }
     }
 
-    /** The command list, then the global options once. */
+    /**
+     * The command list (with the extension commands, best effort: when they can't be loaded, the built-in
+     * list), then the global options once, then the warnings about extension commands left out.
+     */
     public function showDefaultHelp(): mixed
     {
+        $this->addExtensionCommands();
         $writer = $this->io()->writer();
         if ($this->logo) {
             $writer->logo($this->logo, true);
@@ -173,6 +277,7 @@ class Application extends \Ahc\Cli\Application
         $this->outputHelper()
             ->showCommandsHelp($this->commands(), "{$this->name}, " . t('version') . " {$this->version}")
             ->showGlobalOptionsHelp($this->globalOptions, $this->commands['__default__'], t('Run `<command> --help` for specific help'));
+        $this->reportExtensionWarnings();
 
         return ($this->onExit)();
     }
@@ -200,7 +305,7 @@ class Application extends \Ahc\Cli\Application
      */
     private function report(Throwable $e, int $exitCode): int
     {
-        $writer = Reporter::stderrWriter();
+        $writer = $this->messageWriter();
         if ($e instanceof \OSC\Exceptions\WarningException) {
             if ($this->verbosity() >= Reporter::OUTCOMES) {
                 $writer->warn(UrlCredentials::redact($e->getMessage()), true);

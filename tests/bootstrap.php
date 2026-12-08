@@ -14,6 +14,8 @@ require_once __DIR__ . '/Repository/FakeRepository.php';
 require_once __DIR__ . '/Repository/TemporaryCache.php';
 require_once __DIR__ . '/Omeka/FakeOmekaDir.php';
 require_once __DIR__ . '/Support/CommandLine.php';
+require_once __DIR__ . '/Support/FakeOmekaInstance.php';
+require_once __DIR__ . '/Cli/Extension/ExtensionFixtures.php';
 
 // Tests start online, whatever the environment exports (an offline build server may set it); tests of
 // offline mode switch it on themselves.

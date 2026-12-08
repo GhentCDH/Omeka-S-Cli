@@ -164,6 +164,16 @@ abstract class AbstractCommand extends Command
         return $this->requireApp()->globalOptions()->value('basePath');
     }
 
+    /**
+     * Whether this run is in offline mode (--offline, OMEKA_S_CLI_OFFLINE).
+     *
+     * @throws LogicException When the command is not added to an application
+     */
+    protected function isOffline(): bool
+    {
+        return $this->requireApp()->globalOptions()->value('offline');
+    }
+
     /** @throws LogicException When the command is not added to an application */
     private function requireApp(): Application
     {

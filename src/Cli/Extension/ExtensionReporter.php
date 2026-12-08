@@ -4,6 +4,7 @@ namespace OSC\Cli\Extension;
 
 use OSC\Cli\Reporter as InternalReporter;
 use OSC\Extension\Reporter;
+use OSC\Extension\Verbosity;
 
 /** The public Reporter: each call is one message line of the internal Reporter (stderr, verbosity-aware). */
 final class ExtensionReporter implements Reporter
@@ -45,5 +46,17 @@ final class ExtensionReporter implements Reporter
     public function section(string $title, ?string $detail = null, ?string $status = null): void
     {
         $this->reporter->section($title, $detail, $status);
+    }
+
+    public function isVerbose(Verbosity $level): bool
+    {
+        // the one place that knows the contract's levels are the internal ones, in order
+        return $this->reporter->isVerbose(match ($level) {
+            Verbosity::Quiet => InternalReporter::QUIET,
+            Verbosity::Outcomes => InternalReporter::OUTCOMES,
+            Verbosity::Detail => InternalReporter::DETAIL,
+            Verbosity::Verbose => InternalReporter::VERBOSE,
+            Verbosity::Debug => InternalReporter::DEBUG,
+        });
     }
 }

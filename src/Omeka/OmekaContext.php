@@ -127,9 +127,7 @@ class OmekaContext
     public function installedInstance(): OmekaInstance
     {
         $instance = $this->bootstrappedInstance();
-        if (!$instance->getStatus()->isInstalled()) {
-            throw new OmekaNotInstalledException();
-        }
+        $instance->assertInstalled();
         $this->elevatePrivileges($instance);
 
         return $instance;

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3853dde0a91e8ee13e15518e0a5764a1",
+    "content-hash": "f341e7dca2f65dabf8b6255b2a208983",
     "packages": [
         {
             "name": "adhocore/cli",
@@ -403,16 +403,16 @@
         },
         {
             "name": "omeka-s-contrib/omeka-s-cli-extension",
-            "version": "v0.1.0",
+            "version": "v0.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/omeka-s-contrib/omeka-s-cli-extension.git",
-                "reference": "301691bccc300285fa5241a2db92ee63cf6e317c"
+                "reference": "b910134be04159d9b49c9a693f0aa887fecfed79"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/omeka-s-contrib/omeka-s-cli-extension/zipball/301691bccc300285fa5241a2db92ee63cf6e317c",
-                "reference": "301691bccc300285fa5241a2db92ee63cf6e317c",
+                "url": "https://api.github.com/repos/omeka-s-contrib/omeka-s-cli-extension/zipball/b910134be04159d9b49c9a693f0aa887fecfed79",
+                "reference": "b910134be04159d9b49c9a693f0aa887fecfed79",
                 "shasum": ""
             },
             "require": {
@@ -449,7 +449,7 @@
                 "issues": "https://github.com/omeka-s-contrib/omeka-s-cli-extension/issues",
                 "source": "https://github.com/omeka-s-contrib/omeka-s-cli-extension"
             },
-            "time": "2026-12-07T13:03:25+00:00"
+            "time": "2026-12-08T17:26:47+00:00"
         },
         {
             "name": "opis/json-schema",

@@ -2,8 +2,6 @@
 namespace Tests\Omeka;
 
 use Exception;
-use Laminas\ServiceManager\ServiceManager;
-use Omeka\Mvc\Status;
 use OSC\Cli\Reporter;
 use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Helper\OmekaVersion;
@@ -14,14 +12,17 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\FakeOmekaInstance;
 
 #[CoversClass(OmekaContext::class)]
 #[UsesClass(OmekaVersion::class)]
 #[UsesClass(Path::class)]
 #[UsesClass(OmekaNotInstalledException::class)]
+#[UsesClass(OmekaInstance::class)]
 class OmekaContextTest extends TestCase
 {
     use FakeOmekaDir;
+    use FakeOmekaInstance;
 
     protected function tearDown(): void
     {
@@ -131,7 +132,7 @@ class OmekaContextTest extends TestCase
 
     public function testAnInstalledInstanceIsElevated(): void
     {
-        // the empty service manager has no authentication service: elevating is attempted and fails
+        // the fake service manager has no authentication service: elevating is attempted and fails
         $context = $this->contextWithStatus(true);
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Failed to elevate privileges.');
@@ -140,11 +141,8 @@ class OmekaContextTest extends TestCase
 
     private function contextWithStatus(bool $isInstalled): OmekaContext
     {
-        $status = $this->createStub(Status::class);
-        $status->method('isInstalled')->willReturn($isInstalled);
-        $instance = $this->createStub(OmekaInstance::class);
-        $instance->method('getStatus')->willReturn($status);
-        $instance->method('getServiceManager')->willReturn(new ServiceManager());
-        return new OmekaContext(null, $this->fakeOmekaDir(), null, fn() => $instance);
+        $root = $this->fakeOmekaDir();
+        $instance = $this->fakeOmekaInstance($root, isInstalled: $isInstalled);
+        return new OmekaContext(null, $root, null, fn() => $instance);
     }
 }

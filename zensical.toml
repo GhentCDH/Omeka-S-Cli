@@ -44,6 +44,7 @@ nav = [
   { "Reference" = [
     "reference/global-options.md",
   ] },
+  { "Extension commands" = "extensions.md" },
   { "Development" = "development.md" },
 ]
 

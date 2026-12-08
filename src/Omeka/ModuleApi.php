@@ -22,6 +22,26 @@ class ModuleApi
         $this->moduleManager = $this->serviceLocator->get('Omeka\ModuleManager');
     }
 
+    /**
+     * One entry of each active module's own config (its Module::getConfig(), not the merged Config), in
+     * load order: Omeka S loads only the active modules. The framework modules Omeka S itself lists
+     * (ApplicationConfig['modules']) are left out.
+     *
+     * @return array<string, mixed> Module name => its config's $key entry, null when it has none
+     */
+    public function moduleConfigs(string $key): array
+    {
+        $frameworkModules = $this->serviceLocator->get('ApplicationConfig')['modules'] ?? [];
+        $configs = [];
+        foreach ($this->serviceLocator->get('ModuleManager')->getLoadedModules() as $name => $module) {
+            if (in_array($name, $frameworkModules, true)) {
+                continue;
+            }
+            $configs[$name] = method_exists($module, 'getConfig') ? ($module->getConfig()[$key] ?? null) : null;
+        }
+        return $configs;
+    }
+
     public function reload(): void
     {
         $factory = new ModuleManagerFactory();

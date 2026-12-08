@@ -1,11 +1,14 @@
 <?php
 namespace Tests\Cli;
 
+use Ahc\Cli\Output\Writer;
 use LogicException;
 use OSC\Cli\Application;
 use OSC\Cli\ColorMode;
+use OSC\Cli\Extension\ExtensionLoader;
 use OSC\Cli\Colors;
 use OSC\Cli\GlobalOption;
+use OSC\Cli\HelpWriter;
 use OSC\Cli\Interactor;
 use OSC\Commands\AbstractCommand;
 use OSC\Helper\Offline;
@@ -20,6 +23,7 @@ class ApplicationGlobalOptionsTest extends TestCase
 {
     private string $file;
     private string|false $offline;
+    private string|false $skipExtensions;
     /** What test:run saw when it ran: null when it did not run. */
     private ?array $ran = null;
 
@@ -28,6 +32,8 @@ class ApplicationGlobalOptionsTest extends TestCase
         $this->file = tempnam(sys_get_temp_dir(), 'osc-app-global-');
         $this->offline = getenv(Offline::ENV);
         putenv(Offline::ENV);
+        $this->skipExtensions = getenv(ExtensionLoader::SKIP_ENV);
+        putenv(ExtensionLoader::SKIP_ENV);
     }
 
     protected function tearDown(): void
@@ -36,6 +42,7 @@ class ApplicationGlobalOptionsTest extends TestCase
         Colors::reset();
         Offline::setEnabled(false);
         putenv($this->offline === false ? Offline::ENV : Offline::ENV . "={$this->offline}");
+        putenv(ExtensionLoader::SKIP_ENV . ($this->skipExtensions === false ? '' : "={$this->skipExtensions}"));
     }
 
     private function app(): Application
@@ -70,7 +77,7 @@ class ApplicationGlobalOptionsTest extends TestCase
     {
         $options = $this->app()->globalOptions()->options();
         $this->assertSame(
-            ['--base-path', '--color', '--debug', '--offline', '--verbosity', '--quiet', '--verbose', '--nested'],
+            ['--base-path', '--color', '--debug', '--offline', '--skip-extensions', '--verbosity', '--quiet', '--verbose', '--nested'],
             array_map(fn (GlobalOption $option) => $option->long(), $options)
         );
         $byName = array_combine(array_map(fn (GlobalOption $option) => $option->name(), $options), $options);
@@ -78,6 +85,26 @@ class ApplicationGlobalOptionsTest extends TestCase
         $this->assertTrue($byName['nested']->isHidden());
         $this->assertTrue($byName['verbose']->isRepeatable());
         $this->assertSame('-b', $byName['basePath']->short());
+    }
+
+    public function testSkipExtensions(): void
+    {
+        $app = $this->app();
+        $this->assertFalse($app->globalOptions()->value('skipExtensions'));
+        $app->globalOptions()->parse(['omeka-s-cli', 'test:run', '--skip-extensions']);
+        $this->assertTrue($app->globalOptions()->value('skipExtensions'));
+
+        putenv(ExtensionLoader::SKIP_ENV . '=1');
+        $this->assertTrue($this->app()->globalOptions()->value('skipExtensions'));
+
+        $option = array_values(array_filter(
+            $app->globalOptions()->options(),
+            fn (GlobalOption $option) => $option->name() === 'skipExtensions'
+        ))[0];
+        $this->assertStringEndsWith(
+            '(also: ' . ExtensionLoader::SKIP_ENV . '=1)',
+            (new HelpWriter(new Writer($this->file)))->globalOptionDescription($option)
+        );
     }
 
     public static function verbosities(): array
@@ -166,7 +193,7 @@ class ApplicationGlobalOptionsTest extends TestCase
     public function testACommandDeclaringAGlobalFlagIsRefused(): void
     {
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage("Command 'test:bucket' declares -b, a global option.");
+        $this->expectExceptionMessage("Command 'test:bucket' is refused: it declares -b, a global option.");
         $this->app()->add(new class ('test:bucket') extends AbstractCommand {
             public function __construct(string $name)
             {

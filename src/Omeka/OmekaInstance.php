@@ -6,10 +6,11 @@ use Laminas\Mvc\Application;
 use Laminas\ServiceManager\ServiceManager;
 use Omeka\Api\Manager as ApiManager;
 use Omeka\Mvc\Status;
+use OSC\Exceptions\OmekaNotInstalledException;
 
 /**
  * A running Omeka S in this process. It exists only after the bootstrap (OmekaInstanceFactory); where
- * Omeka S is and whether it is installed is OmekaContext's business.
+ * Omeka S is, and what can be known without starting it, is OmekaContext's business.
  */
 class OmekaInstance implements \OSC\Extension\Omeka
 {
@@ -38,6 +39,14 @@ class OmekaInstance implements \OSC\Extension\Omeka
     public function getStatus(): Status
     {
         return $this->getServiceManager()->get('Omeka\Status');
+    }
+
+    /** @throws OmekaNotInstalledException When Omeka S is not installed (no database tables yet) */
+    public function assertInstalled(): void
+    {
+        if (!$this->getStatus()->isInstalled()) {
+            throw new OmekaNotInstalledException();
+        }
     }
 
     public function getServiceManager(): ServiceManager

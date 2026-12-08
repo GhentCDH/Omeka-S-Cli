@@ -12,6 +12,12 @@ use LogicException;
  */
 class OmekaInstanceFactory
 {
+    /**
+     * Seconds to wait for the database server to accept a connection, instead of pdo_mysql's 30: an
+     * unreachable database fails a command (or the command list, which looks for extension commands) quickly.
+     */
+    public const CONNECT_TIMEOUT = 5;
+
     protected static ?OmekaInstance $instance = null;
 
     /**
@@ -38,29 +44,45 @@ class OmekaInstanceFactory
     }
 
     /**
-     * Bootstrap and run the Omeka S application at $path (its output is discarded), restoring the
-     * working directory afterwards.
+     * Bootstrap and run the Omeka S application at $path. Its output is discarded and the working
+     * directory restored, also when it fails to start.
      *
      * @throws Exception When Omeka S fails to start
      */
     protected static function bootstrap(string $path): OmekaInstance
     {
+        $cwd = getcwd();
+        $level = ob_get_level();
+        ob_start();
         try {
-            $cwd = getcwd();
-
-            ob_start();
             require $path . "/bootstrap.php";
-            $application = \Omeka\Mvc\Application::init(require $path . '/application/config/application.config.php');
+            $application = \Omeka\Mvc\Application::init(static::applicationConfig($path));
             $application->run();
-            ob_end_clean();
 
+            return new OmekaInstance($path, $application);
+        } catch (\Throwable $e) {
+            throw new Exception("Failed to initialize Omeka S instance: " . $e->getMessage(), 0, $e);
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
             if ($cwd) {
                 chdir($cwd);
             }
-
-            return new OmekaInstance($path, $application);
-        } catch (Exception $e) {
-            throw new Exception("Failed to initialize Omeka S instance: " . $e->getMessage(), 0, $e);
         }
+    }
+
+    /**
+     * Omeka S's application config, in this process only, with CONNECT_TIMEOUT as the database connect
+     * timeout (PDO::ATTR_TIMEOUT, pdo_mysql's connect timeout, also for MariaDB) unless the config sets
+     * one. A config without a connection is left to Omeka S to report.
+     */
+    protected static function applicationConfig(string $path): array
+    {
+        $config = require $path . '/application/config/application.config.php';
+        if (isset($config['connection'])) {
+            $config['connection']['driverOptions'][\PDO::ATTR_TIMEOUT] ??= static::CONNECT_TIMEOUT;
+        }
+        return $config;
     }
 }

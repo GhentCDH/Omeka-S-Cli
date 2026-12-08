@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Cli;
 
+use Ahc\Cli\Input\Command;
 use InvalidArgumentException;
 use LogicException;
 use OSC\Cli\GlobalOption;
@@ -257,5 +258,28 @@ class GlobalOptionsTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         $this->registry()->value('nope');
+    }
+
+    public static function declaredOptions(): array
+    {
+        return [
+            'a global short flag' => ['-b --bucket', '-b'],
+            'a global long flag' => ['--debug', '--debug'],
+            'free flags' => ['-x --extra', null],
+        ];
+    }
+
+    /** A command may not declare a global option's flag: the registry says which one it took. */
+    #[DataProvider('declaredOptions')]
+    public function testAssertFlagsFree(string $option, ?string $takenFlag): void
+    {
+        // without adhocore's own -v, which omeka-s-cli's commands drop too (AbstractCommand::defaults())
+        $command = (new Command('demo:list'))->unset('verbosity')->option($option);
+        if ($takenFlag !== null) {
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage("it declares {$takenFlag}, a global option");
+        }
+        $this->registry()->assertFlagsFree($command);
+        $this->addToAssertionCount(1);
     }
 }

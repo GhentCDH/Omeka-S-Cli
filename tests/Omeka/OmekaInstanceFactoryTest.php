@@ -20,12 +20,19 @@ class CountingOmekaInstanceFactory extends OmekaInstanceFactory
         self::$bootstraps++;
         return new OmekaInstance($path, self::$application);
     }
+
+    public static function configOf(string $path): array
+    {
+        return static::applicationConfig($path);
+    }
 }
 
 #[CoversClass(OmekaInstanceFactory::class)]
 #[UsesClass(OmekaInstance::class)]
 class OmekaInstanceFactoryTest extends TestCase
 {
+    use FakeOmekaDir;
+
     protected function setUp(): void
     {
         CountingOmekaInstanceFactory::$application = $this->createStub(Application::class);
@@ -36,6 +43,7 @@ class OmekaInstanceFactoryTest extends TestCase
         OmekaInstanceFactory::reset();
         CountingOmekaInstanceFactory::$bootstraps = 0;
         CountingOmekaInstanceFactory::$application = null;
+        $this->removeFakeOmekaDirs();
     }
 
     public function testBootstrapsOncePerProcess(): void
@@ -61,4 +69,60 @@ class OmekaInstanceFactoryTest extends TestCase
         $this->expectExceptionMessage('Omeka S at /srv/omeka is already running in this process; cannot start the one at /srv/other.');
         CountingOmekaInstanceFactory::createInstance('/srv/other');
     }
+
+    public function testAFailedBootstrapClosesItsOutputBuffer(): void
+    {
+        $root = $this->fakeOmekaDir();
+        file_put_contents("{$root}/bootstrap.php", "<?php echo 'omeka output';");
+        $level = ob_get_level();
+        $this->expectOutputString('');
+        try {
+            OmekaInstanceFactory::createInstance($root);
+            $this->fail('The bootstrap should have failed.');
+        } catch (\Exception $e) {
+            $this->assertStringStartsWith('Failed to initialize Omeka S instance:', $e->getMessage());
+        }
+        $this->assertSame($level, ob_get_level());
+    }
+
+    public function testAFailedBootstrapRestoresTheWorkingDirectory(): void
+    {
+        $root = $this->fakeOmekaDir();
+        file_put_contents("{$root}/bootstrap.php", "<?php chdir('/');");
+        $cwd = getcwd();
+        try {
+            OmekaInstanceFactory::createInstance($root);
+            $this->fail('The bootstrap should have failed.');
+        } catch (\Exception) {
+        }
+        $this->assertSame($cwd, getcwd());
+    }
+
+    /** @param string $config The PHP of application/config/application.config.php */
+    private function configFrom(string $config): array
+    {
+        $root = $this->fakeOmekaDir();
+        file_put_contents("{$root}/application/config/application.config.php", $config);
+        return CountingOmekaInstanceFactory::configOf($root);
+    }
+
+    public function testTheDatabaseConnectTimeoutIsCapped(): void
+    {
+        $this->assertSame(
+            ['modules' => ['Omeka'], 'connection' => ['host' => 'db', 'driverOptions' => [\PDO::ATTR_TIMEOUT => 5]]],
+            $this->configFrom("<?php return ['modules' => ['Omeka'], 'connection' => ['host' => 'db']];")
+        );
+    }
+
+    public function testAConnectTimeoutInTheConfigIsKept(): void
+    {
+        $config = $this->configFrom('<?php return ["connection" => ["host" => "db", "driverOptions" => [\PDO::ATTR_TIMEOUT => 20, \PDO::ATTR_PERSISTENT => true]]];');
+        $this->assertSame([\PDO::ATTR_TIMEOUT => 20, \PDO::ATTR_PERSISTENT => true], $config['connection']['driverOptions']);
+    }
+
+    public function testAConfigWithoutConnectionIsLeftToOmeka(): void
+    {
+        $this->assertSame(['modules' => []], $this->configFrom("<?php return ['modules' => []];"));
+    }
 }
+
