@@ -4,7 +4,7 @@ namespace Tests\Database;
 use OSC\Database\DatabaseObjects;
 
 /**
- * A database with fixed objects. dropAll() empties it and counts; $onDropAll lets a test see when.
+ * A database with fixed objects. dropAll() empties it and counts.
  */
 final class FakeDatabase implements DatabaseObjects
 {
@@ -21,8 +21,7 @@ final class FakeDatabase implements DatabaseObjects
         private bool $hasRoutines = false,
         private bool $hasEvents = false,
         private readonly string $name = 'omeka',
-        private readonly string $serverVersion = '11.4.5-MariaDB',
-        private readonly ?\Closure $onDropAll = null
+        private readonly string $serverVersion = '11.4.5-MariaDB'
     ) {
         sort($this->tables);
         sort($this->views);
@@ -66,7 +65,6 @@ final class FakeDatabase implements DatabaseObjects
     public function dropAll(): array
     {
         $this->dropAllCalls++;
-        $this->onDropAll?->__invoke();
         $dropped = [
             'tables' => count($this->tables),
             'views' => count($this->views),
