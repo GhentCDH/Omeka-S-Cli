@@ -5,6 +5,7 @@ return [
         'api' => '^0.2',
         'commands' => [
             \Greeting\Cli\HelloCommand::class,
+            \Greeting\Cli\UserCommand::class,
         ],
     ],
 ];

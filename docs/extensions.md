@@ -93,6 +93,37 @@ Messages (`Greeting Ada`) go to stderr and data to stdout, so the data stays cle
   flags. The [package README](https://github.com/omeka-s-contrib/omeka-s-cli-extension#declare-it-definition)
   lists them.
 
+## Follow the conventions
+
+Commands feel like omeka-s-cli's own when they follow its habits. This one looks a user up by ID or
+email:
+
+```php title="src/Cli/UserCommand.php"
+--8<-- "docs/examples/files/extensions/Greeting/src/Cli/UserCommand.php"
+```
+
+- **Look a resource up through the API** (`omeka()->getApi()->read()`), by ID or by a unique field such
+  as the email. An argument's filter can turn what was typed into the lookup.
+- **Say what was not found** in your own words ("User 'x' was not found."), rather than passing on
+  Omeka's `… entity with criteria … not found`.
+- **`--ignore-not-found`**: when given, a missing resource is a warning ending in "Nothing to do.", and
+  the command exits 0, as omeka-s-cli's own commands do.
+- **Exit codes**: 0 for success, also with warnings; 1 when a check finds problems (an integrity check,
+  a validation); an exception exits 255 with its message as an error.
+
+```bash
+--8<-- "docs/examples/extensions.sh:user"
+```
+
+```text
++---------------+
+| Greeting      |
++---------------+
+| Hello, Admin! |
++---------------+
+User 'nobody@example.org' was not found. Nothing to do.
+```
+
 ## When a command is missing
 
 A command omeka-s-cli can't use is left out with a warning on stderr, and everything else keeps
