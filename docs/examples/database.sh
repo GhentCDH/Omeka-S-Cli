@@ -55,7 +55,7 @@ cd "$OLDPWD"
 
 mysql -u root -p"$DB_ROOT_PASSWORD" -h "$DB_HOST" "$NEW_DB" -e 'CREATE TABLE osc_marker (id int)'
 # --8<-- [start:copy-pipe]
-omeka-s-cli db:export - | omeka-s-cli --base-path ~/omeka-s-new db:import - --force
+omeka-s-cli db:export --gzip - | omeka-s-cli --base-path ~/omeka-s-new db:import - --force
 # --8<-- [end:copy-pipe]
 test "$(items "$NEW_DB")" = "$ITEMS"
 test "$(mysql -u root -p"$DB_ROOT_PASSWORD" -h "$DB_HOST" -N "$NEW_DB" -e "SHOW TABLES LIKE 'osc_marker'")" = ""

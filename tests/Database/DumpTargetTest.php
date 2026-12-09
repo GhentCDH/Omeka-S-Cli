@@ -1,7 +1,6 @@
 <?php
 namespace Tests\Database;
 
-use Ahc\Cli\Output\Writer;
 use OSC\Database\DumpTarget;
 use OSC\Helper\Path;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -92,13 +91,65 @@ class DumpTargetTest extends TestCase
         DumpTarget::toFile("{$this->dir}/missing/dump.sql", false);
     }
 
-    public function testStdoutGetsThePlainSql(): void
+    /** @return resource */
+    private function memory()
     {
-        $out = "{$this->dir}/stdout";
-        $target = DumpTarget::toStdout(new Writer($out));
+        return fopen('php://memory', 'w+b');
+    }
+
+    /** @param resource $stream */
+    private function contents($stream): string
+    {
+        rewind($stream);
+        return stream_get_contents($stream);
+    }
+
+    public function testAStreamGetsThePlainSql(): void
+    {
+        $stream = $this->memory();
+        $target = DumpTarget::toStream($stream, false);
         $target->write("CREATE TABLE t (id int);\n");
         $target->commit();
-        $this->assertSame("CREATE TABLE t (id int);\n", file_get_contents($out));
+        $this->assertSame("CREATE TABLE t (id int);\n", $this->contents($stream));
         $this->assertNull($target->path());
+    }
+
+    public function testAFailedStreamWriteIsAnError(): void
+    {
+        $file = "{$this->dir}/read-only";
+        touch($file);
+        $target = DumpTarget::toStream(fopen($file, 'rb'), false);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Could not write the dump to standard output.');
+        $target->write("CREATE TABLE t (id int);\n");
+    }
+
+    /** Without its end, a gzip stream is refused by db:import: a failed export can't pass for a complete one. */
+    public function testGzipOnAStreamIsFinishedOnCommitOnly(): void
+    {
+        $sql = str_repeat("INSERT INTO t VALUES (1);\n", 1000);
+
+        $failed = $this->memory();
+        $target = DumpTarget::toStream($failed, true);
+        $target->write($sql);
+        $target->discard();
+        $inflate = inflate_init(ZLIB_ENCODING_GZIP);
+        inflate_add($inflate, $this->contents($failed), ZLIB_SYNC_FLUSH);
+        $this->assertNotSame(ZLIB_STREAM_END, inflate_get_status($inflate));
+
+        $complete = $this->memory();
+        $target = DumpTarget::toStream($complete, true);
+        $target->write($sql);
+        $target->commit();
+        $this->assertSame($sql, gzdecode($this->contents($complete)));
+    }
+
+    public function testGzipCompressesAFileOfAnyName(): void
+    {
+        $path = "{$this->dir}/dump.sql";
+        $target = DumpTarget::toFile($path, false, true);
+        $target->write("CREATE TABLE t (id int);\n");
+        $target->commit();
+        $this->assertSame("CREATE TABLE t (id int);\n", gzdecode(file_get_contents($path)));
     }
 }

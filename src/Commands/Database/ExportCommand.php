@@ -18,14 +18,15 @@ class ExportCommand extends AbstractDatabaseCommand
         $this->argument('<file>', 'Dump file, - for standard output; a name ending in .gz is compressed');
         $this->option('--exclude-data', 'Comma-separated tables whose rows are left out, besides session');
         $this->option('-f --force', 'Overwrite an existing file, and allow a file inside the Omeka S folder', 'boolval', false);
+        $this->option('-z --gzip', 'Compress the dump (also for a name ending in .gz); on standard output, a failed export then shows as an incomplete gzip', 'boolval', false);
         $this->usage(
             'db:export ~/backup/omeka.sql.gz<eol/>'
-            . "db:export - | ssh backup 'cat > omeka.sql'<eol/>"
+            . "db:export --gzip - | ssh backup 'cat > omeka.sql.gz'<eol/>"
             . 'db:export --exclude-data log,job omeka.sql.gz'
         );
     }
 
-    public function execute(string $file, ?string $excludeData = null, bool $force = false): void
+    public function execute(string $file, ?string $excludeData = null, bool $force = false, bool $gzip = false): void
     {
         $tables = $excludeData === null ? [] : array_values(array_filter(array_map('trim', explode(',', $excludeData)), 'strlen'));
 
@@ -37,7 +38,8 @@ class ExportCommand extends AbstractDatabaseCommand
 
         $database = $this->database();
         $exporter = new DatabaseExporter($database, $this->clientTools(), $this->databaseConfig(), $this->reporter());
-        $target = $path === null ? DumpTarget::toStdout($this->dataWriter()) : DumpTarget::toFile($path, $force);
+        // the dump goes to STDOUT itself, not through the data writer: every write must be checked
+        $target = $path === null ? DumpTarget::toStream(STDOUT, $gzip) : DumpTarget::toFile($path, $force, $gzip);
         $this->info("Export database {$database->name()}", work: fn () => $exporter->export($target, $tables));
 
         if ($path !== null) {

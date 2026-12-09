@@ -31,7 +31,7 @@ themselves are still created, empty:
 ```
 
 The dump never names the database, so it loads into a database of any name. Give `-` instead of a
-file to write the dump to standard output.
+file to write the dump to standard output, and `--gzip` to compress it there.
 
 The database is half of a backup: uploaded media live in the `files/` folder. Back that up too, for
 example:
@@ -86,16 +86,18 @@ Module NoSuchModule 1.0.0 is in the database but not in modules/.
 Theme freedom is used by a site but not in themes/.
 ```
 
-Both commands can also stream the dump: `db:import -` reads it from standard input. It needs
-`--force`, since there is no terminal to confirm on:
+Both commands can also stream the dump: `db:export -` writes it to standard output, `db:import -` reads
+it from standard input. The import needs `--force`, since there is no terminal to confirm on:
 
 ```bash
 --8<-- "docs/examples/database.sh:copy-pipe"
 ```
 
-Over SSH, put `ssh old-server 'cd /var/www/omeka-s && omeka-s-cli db:export -'` on the left of the
-pipe. The dump is copied to a private temporary file first, so it is checked in full before the
-database is emptied.
+Over SSH, put `ssh old-server 'cd /var/www/omeka-s && omeka-s-cli db:export --gzip -'` on the left of
+the pipe. The import copies the dump to a private temporary file and checks it in full before the
+database is emptied. Use `--gzip` in a pipe: the import can't see whether the export succeeded, but a
+compressed dump only gets its end when the export completes, so a failed export is refused instead of
+loaded in part. Plain SQL cut short can't be told from a complete dump.
 
 ## Requirements and limits
 
