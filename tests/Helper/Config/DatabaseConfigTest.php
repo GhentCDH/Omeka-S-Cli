@@ -48,4 +48,41 @@ class DatabaseConfigTest extends TestCase
         $this->expectExceptionMessage("Could not load the database configuration file '{$path}': syntax error");
         DatabaseConfig::fromOmekaPath($this->dir);
     }
+
+    /** A '#' unquoted starts a comment in a MySQL option file; quotes and backslashes are escaped inside the quotes. */
+    public function testTheDefaultsFileQuotesEveryValue(): void
+    {
+        $config = DatabaseConfig::fromValues('omeka', 'osc', 'a#b"c\'d\\e f ', 'db', 3307);
+        $lines = $this->defaultsFileLines($config);
+        $this->assertSame(['[client]', 'user="osc"', 'password="a#b\\"c\'d\\\\e f "', 'host="db"', 'port=3307'], $lines);
+    }
+
+    public function testTheDefaultsFileIsPrivate(): void
+    {
+        $path = DatabaseConfig::fromValues('omeka', 'osc', 'secret', 'db')->writeDefaultsFile();
+        try {
+            $this->assertSame(0600, fileperms($path) & 0777);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testASocketReplacesHostAndPort(): void
+    {
+        $config = DatabaseConfig::fromValues('omeka', 'osc', 'secret', 'db', 3306, '/run/mysqld/mysqld.sock');
+        $lines = $this->defaultsFileLines($config);
+        $this->assertContains('socket="/run/mysqld/mysqld.sock"', $lines);
+        $this->assertSame([], preg_grep('/^(host|port)=/', $lines));
+    }
+
+    /** @return string[] */
+    private function defaultsFileLines(DatabaseConfig $config): array
+    {
+        $path = $config->writeDefaultsFile();
+        try {
+            return file($path, FILE_IGNORE_NEW_LINES);
+        } finally {
+            unlink($path);
+        }
+    }
 }

@@ -222,16 +222,15 @@ class DatabaseConfig
             throw $e;
         }
 
-        $escape = fn(string $value) => addcslashes($value, "\\\"'\n");
         $lines = [
             '[client]',
-            'user=' . $escape($this->user),
-            'password=' . $escape($this->password),
+            'user=' . self::quoteOptionValue($this->user),
+            'password=' . self::quoteOptionValue($this->password),
         ];
         if ($this->unixSocket) {
-            $lines[] = 'socket=' . $escape($this->unixSocket);
+            $lines[] = 'socket=' . self::quoteOptionValue($this->unixSocket);
         } else {
-            $lines[] = 'host=' . $escape($this->host);
+            $lines[] = 'host=' . self::quoteOptionValue($this->host);
             $lines[] = 'port=' . $this->port;
         }
 
@@ -243,5 +242,17 @@ class DatabaseConfig
         }
 
         return $path;
+    }
+
+    /**
+     * A value for the mysql defaults file, in double quotes.
+     *
+     * Unquoted, a '#' starts a comment and leading or trailing spaces are dropped. Inside double
+     * quotes the clients (mariadb, mysql 8.0 and 8.4) read a backslash escape for the backslash, the
+     * double quote and the newline.
+     */
+    private static function quoteOptionValue(string $value): string
+    {
+        return '"' . strtr($value, ['\\' => '\\\\', '"' => '\\"', "\n" => '\\n']) . '"';
     }
 }
