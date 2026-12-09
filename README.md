@@ -2,7 +2,7 @@
 
 Omeka-S-Cli is a command line tool to install, configure and maintain [Omeka S](https://omeka.org/s/)
 instances: download and update the core, manage modules, themes, users, sites, vocabularies, resource
-templates and settings, and deploy a complete instance from a declarative blueprint.
+templates and settings, back up and restore its database, and deploy a complete instance from a declarative blueprint.
 
 **Documentation: <https://ghentcdh.github.io/Omeka-S-Cli/>**
 
