@@ -18,6 +18,12 @@ final class AddonVersion
         return ltrim(trim($version), 'vV');
     }
 
+    /** How a version reads in a message: 'v1.2.0', whether or not the ini writes the 'v'; '' for none. */
+    public static function display(?string $version): string
+    {
+        return $version ? 'v' . self::normalize($version) : '';
+    }
+
     /** Whether two versions are the same, once normalized. */
     public static function equals(string $a, string $b): bool
     {

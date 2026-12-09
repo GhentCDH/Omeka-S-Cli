@@ -17,6 +17,14 @@ class AddonVersionTest extends TestCase
         $this->assertSame('1.2.0', AddonVersion::normalize('V1.2.0'));
     }
 
+    public function testDisplayWritesOneLeadingV(): void
+    {
+        $this->assertSame('v1.0.6', AddonVersion::display('v1.0.6'));
+        $this->assertSame('v1.0.6', AddonVersion::display('1.0.6'));
+        $this->assertSame('', AddonVersion::display(null));
+        $this->assertSame('', AddonVersion::display(''));
+    }
+
     public function testEqualsComparesNormalizedVersions(): void
     {
         $this->assertTrue(AddonVersion::equals('v1.2.0', '1.2.0'));
