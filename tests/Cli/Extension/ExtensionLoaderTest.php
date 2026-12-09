@@ -13,12 +13,14 @@ use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Omeka\ModuleApi;
 use OSC\Omeka\OmekaContext;
 use OSC\Omeka\OmekaInstance;
+use OSC\Omeka\OmekaInstanceFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Tests\Cli\Extension\Fixtures\DemoListCommand;
 use Tests\Omeka\FakeOmekaDir;
 use Tests\Support\FakeOmekaInstance;
+use Tests\Support\FakeOmekaInstanceFactory;
 
 #[CoversClass(ExtensionLoader::class)]
 #[CoversClass(ExtensionsUnavailable::class)]
@@ -28,6 +30,7 @@ use Tests\Support\FakeOmekaInstance;
 #[UsesClass(ExtensionCommandAdapter::class)]
 #[UsesClass(OmekaContext::class)]
 #[UsesClass(OmekaInstance::class)]
+#[UsesClass(OmekaInstanceFactory::class)]
 #[UsesClass(ModuleApi::class)]
 #[UsesClass(GlobalOptions::class)]
 #[UsesClass(OmekaNotInstalledException::class)]
@@ -51,10 +54,10 @@ class ExtensionLoaderTest extends TestCase
     {
         $root = $this->fakeOmekaDir();
         $start ??= fn (string $path) => $this->fakeOmekaInstance($path, $moduleConfigs);
-        $context = new OmekaContext(null, $root, null, function (string $path) use ($start) {
+        $context = new OmekaContext(null, $root, new FakeOmekaInstanceFactory(function (string $path) use ($start) {
             $this->starts++;
             return $start($path);
-        });
+        }));
         return new ExtensionLoader($context, new ExtensionDiscovery('0.1.0'));
     }
 
@@ -67,9 +70,9 @@ class ExtensionLoaderTest extends TestCase
 
     public function testNoOmekaSIsExplained(): void
     {
-        $loader = new ExtensionLoader(new OmekaContext(null, $this->emptyTempDir(), null, function () {
+        $loader = new ExtensionLoader(new OmekaContext(null, $this->emptyTempDir(), new FakeOmekaInstanceFactory(function () {
             $this->starts++;
-        }), new ExtensionDiscovery('0.1.0'));
+        })), new ExtensionDiscovery('0.1.0'));
         $found = $loader->load(self::BUILT_IN_NAMES, new GlobalOptions());
         $this->assertSame([], $found->commands());
         $this->assertSame(0, $this->starts);

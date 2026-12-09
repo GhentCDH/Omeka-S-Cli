@@ -6,6 +6,7 @@ use Exception;
 use InvalidArgumentException;
 use OSC\Helper\Path;
 use PDO;
+use PDOException;
 use RuntimeException;
 
 /**
@@ -17,6 +18,12 @@ use RuntimeException;
  */
 class DatabaseConfig
 {
+    /**
+     * Seconds to wait for the database server to accept a connection, instead of pdo_mysql's 30: an
+     * unreachable database fails quickly (also Omeka S's own connection, see OmekaInstanceFactory).
+     */
+    public const CONNECT_TIMEOUT = 5;
+
     private function __construct(
         private string $dbname,
         private string $user,
@@ -119,32 +126,30 @@ class DatabaseConfig
         return $this->unixSocket;
     }
 
-    public function getDsn(bool $withDatabase = true): string
+    public function getDsn(): string
     {
         $parts = $this->unixSocket
             ? ['unix_socket=' . $this->unixSocket]
             : ['host=' . $this->host, 'port=' . $this->port];
-        if ($withDatabase) {
-            $parts[] = 'dbname=' . $this->dbname;
-        }
+        $parts[] = 'dbname=' . $this->dbname;
         $parts[] = 'charset=utf8mb4';
 
         return 'mysql:' . implode(';', $parts);
     }
 
-    public function getPdo(bool $withDatabase = true): PDO
+    /**
+     * A new connection to this database. Like fromOmekaPath(), a deliberate IO method on this value
+     * object.
+     *
+     * @throws PDOException When the server can't be reached within CONNECT_TIMEOUT seconds, or refuses
+     */
+    public function connect(): PDO
     {
-        static $connections = [];
-
-        $key = $withDatabase ? 'db' : 'server';
-        if (!isset($connections[$key])) {
-            $connections[$key] = new PDO($this->getDsn($withDatabase), $this->user, $this->password, [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            ]);
-        }
-
-        return $connections[$key];
+        return new PDO($this->getDsn(), $this->user, $this->password, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_TIMEOUT => self::CONNECT_TIMEOUT,
+        ]);
     }
 
     /**

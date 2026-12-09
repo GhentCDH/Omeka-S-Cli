@@ -32,6 +32,14 @@ class DatabaseConfigTest extends TestCase
         $this->assertStringContainsString('dbname=omeka_db', $config->getDsn());
     }
 
+    public function testConnectReportsAServerThatRefuses(): void
+    {
+        // port 1: refused at once, so the test pins the exception, not the timeout
+        $config = DatabaseConfig::fromValues('omeka', 'omeka', 'secret', '127.0.0.1', 1);
+        $this->expectException(\PDOException::class);
+        $config->connect();
+    }
+
     public function testABrokenDatabaseIniNamesTheFileAndTheSyntaxError(): void
     {
         $path = "{$this->dir}/config/database.ini";

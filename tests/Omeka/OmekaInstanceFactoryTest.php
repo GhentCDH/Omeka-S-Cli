@@ -12,18 +12,21 @@ use PHPUnit\Framework\TestCase;
 /** A factory that counts its bootstraps instead of starting Omeka S. */
 class CountingOmekaInstanceFactory extends OmekaInstanceFactory
 {
-    public static int $bootstraps = 0;
-    public static ?Application $application = null;
+    public int $bootstraps = 0;
 
-    protected static function bootstrap(string $path): OmekaInstance
+    public function __construct(private readonly Application $application)
     {
-        self::$bootstraps++;
-        return new OmekaInstance($path, self::$application);
     }
 
-    public static function configOf(string $path): array
+    protected function bootstrap(string $path): OmekaInstance
     {
-        return static::applicationConfig($path);
+        $this->bootstraps++;
+        return new OmekaInstance($path, $this->application);
+    }
+
+    public function configOf(string $path): array
+    {
+        return $this->applicationConfig($path);
     }
 }
 
@@ -33,41 +36,40 @@ class OmekaInstanceFactoryTest extends TestCase
 {
     use FakeOmekaDir;
 
+    private CountingOmekaInstanceFactory $factory;
+
     protected function setUp(): void
     {
-        CountingOmekaInstanceFactory::$application = $this->createStub(Application::class);
+        $this->factory = new CountingOmekaInstanceFactory($this->createStub(Application::class));
     }
 
     protected function tearDown(): void
     {
-        OmekaInstanceFactory::reset();
-        CountingOmekaInstanceFactory::$bootstraps = 0;
-        CountingOmekaInstanceFactory::$application = null;
         $this->removeFakeOmekaDirs();
     }
 
-    public function testBootstrapsOncePerProcess(): void
+    public function testBootstrapsOnce(): void
     {
-        $first = CountingOmekaInstanceFactory::createInstance('/srv/omeka');
-        $second = CountingOmekaInstanceFactory::createInstance('/srv/omeka');
+        $first = $this->factory->instanceAt('/srv/omeka');
+        $second = $this->factory->instanceAt('/srv/omeka');
         $this->assertSame($first, $second);
-        $this->assertSame(1, CountingOmekaInstanceFactory::$bootstraps);
+        $this->assertSame(1, $this->factory->bootstraps);
     }
 
     public function testTheSameDirectoryWrittenDifferentlyIsTheSameInstance(): void
     {
-        $first = CountingOmekaInstanceFactory::createInstance('/srv/omeka');
-        $second = CountingOmekaInstanceFactory::createInstance('/srv/omeka/');
+        $first = $this->factory->instanceAt('/srv/omeka');
+        $second = $this->factory->instanceAt('/srv/omeka/');
         $this->assertSame($first, $second);
-        $this->assertSame(1, CountingOmekaInstanceFactory::$bootstraps);
+        $this->assertSame(1, $this->factory->bootstraps);
     }
 
     public function testAnotherDirectoryIsRefused(): void
     {
-        CountingOmekaInstanceFactory::createInstance('/srv/omeka');
+        $this->factory->instanceAt('/srv/omeka');
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Omeka S at /srv/omeka is already running in this process; cannot start the one at /srv/other.');
-        CountingOmekaInstanceFactory::createInstance('/srv/other');
+        $this->factory->instanceAt('/srv/other');
     }
 
     public function testAFailedBootstrapClosesItsOutputBuffer(): void
@@ -77,7 +79,7 @@ class OmekaInstanceFactoryTest extends TestCase
         $level = ob_get_level();
         $this->expectOutputString('');
         try {
-            OmekaInstanceFactory::createInstance($root);
+            (new OmekaInstanceFactory())->instanceAt($root);
             $this->fail('The bootstrap should have failed.');
         } catch (\Exception $e) {
             $this->assertStringStartsWith('Failed to initialize Omeka S instance:', $e->getMessage());
@@ -91,7 +93,7 @@ class OmekaInstanceFactoryTest extends TestCase
         file_put_contents("{$root}/bootstrap.php", "<?php chdir('/');");
         $cwd = getcwd();
         try {
-            OmekaInstanceFactory::createInstance($root);
+            (new OmekaInstanceFactory())->instanceAt($root);
             $this->fail('The bootstrap should have failed.');
         } catch (\Exception) {
         }
@@ -103,7 +105,7 @@ class OmekaInstanceFactoryTest extends TestCase
     {
         $root = $this->fakeOmekaDir();
         file_put_contents("{$root}/application/config/application.config.php", $config);
-        return CountingOmekaInstanceFactory::configOf($root);
+        return $this->factory->configOf($root);
     }
 
     public function testTheDatabaseConnectTimeoutIsCapped(): void

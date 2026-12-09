@@ -41,8 +41,6 @@ abstract class AbstractCommand extends Command
 
     protected array $moduleDependencies = [];
 
-    private ?OmekaContext $omekaContext = null;
-
     /** Whether another command runs this one in this process, see nested(). */
     private bool $isNested = false;
     private ?ModuleApi $moduleApi = null;
@@ -446,9 +444,13 @@ abstract class AbstractCommand extends Command
         return $this->io()->writer();
     }
 
-    /** Where this command's Omeka S is: built once from the --base-path of this run and the working directory. */
+    /**
+     * Where this run's Omeka S is: the Application's context, shared with the other commands of the run.
+     *
+     * @throws LogicException When the command is not added to an application
+     */
     protected function omekaContext(): OmekaContext {
-        return $this->omekaContext ??= new OmekaContext($this->basePath(), $this->getCwd(), $this->reporter());
+        return $this->requireApp()->omekaContext();
     }
 
     /**
@@ -580,8 +582,13 @@ abstract class AbstractCommand extends Command
         return OmekaContext::isOmekaDir($dir);
     }
 
+    /**
+     * Where the run started: a relative path on the command line is relative to it.
+     *
+     * @throws LogicException When the command is not added to an application
+     */
     protected function getCwd(): string
     {
-        return defined('OMEKA_S_CLI_CWD') ? OMEKA_S_CLI_CWD : getcwd();
+        return $this->requireApp()->workingDirectory();
     }
 }
