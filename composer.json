@@ -22,13 +22,15 @@
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
         "ext-zip": "*",
+        "ext-zlib": "*",
         "adhocore/cli": "^1.9.0",
         "composer/semver": "^3.4",
         "fakerphp/faker": "^1.23",
         "league/uri": "^7.8",
         "omeka-s-contrib/omeka-s-cli-extension": "^0.2",
         "opis/json-schema": "^2.4",
-        "otar/jsonc": "^2.0"
+        "otar/jsonc": "^2.0",
+        "symfony/process": "^7.2"
     },
     "suggest": {
         "ext-curl": "Preferred transport for fetching module/theme repositories; reports HTTP status codes on failure. Without it the http stream wrapper is used, which requires allow_url_fopen."
