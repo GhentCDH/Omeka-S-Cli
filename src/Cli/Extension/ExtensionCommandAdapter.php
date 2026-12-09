@@ -145,9 +145,11 @@ class ExtensionCommandAdapter extends AbstractCommand
     private function replayOption(string $raw, string $description, ?callable $filter, mixed $default): void
     {
         // adhocore reads the second word as the long flag, and '<n>' would make the option mandatory:
-        // it gets the flags only, and the value rules are ours (see the class comment)
-        $words = preg_split('/[\s,|]+/', trim($raw));
-        $flags = implode(' ', array_filter($words, fn ($word) => str_starts_with($word, '-')));
+        // it gets the flags only, and the value rules are ours (see the class comment). The placeholder is
+        // the rest of the spec as written: '-l, --limit <0|1>' → flags '-l --limit', placeholder '<0|1>'
+        preg_match('/^((?:-[^\s,|<\[]+[\s,|]*)*)(.*)$/s', trim($raw), $parts);
+        $flags = trim(preg_replace('/[\s,|]+/', ' ', $parts[1]));
+        $placeholder = trim($parts[2]);
         if ($flags === '') {
             throw new DefinitionRefused("option '{$raw}' has no flag");
         }
@@ -165,7 +167,6 @@ class ExtensionCommandAdapter extends AbstractCommand
         $takesValue = str_contains($raw, '<') || str_contains($raw, '[');
         try {
             // help shows no value after the flags: the placeholder leads the description instead
-            $placeholder = implode(' ', array_filter($words, fn ($word) => !str_starts_with($word, '-')));
             $this->register($takesValue
                 ? (new PlainOption($flags, trim("{$placeholder} {$description}")))->shownDefault($default)
                 // the switch is true when given; a bool keeps the parser from taking the next word

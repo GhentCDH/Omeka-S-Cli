@@ -409,6 +409,15 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->assertSame('Force it', $adapter->allOptions()['force']->desc());
     }
 
+    public function testHelpShowsAnAlternativesPlaceholderAsWritten(): void
+    {
+        $adapter = $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')
+            ->option('--mode <0|1>', 'The mode')->option('-l, --limit [a|b]')));
+        $this->assertSame('<0|1> The mode', $adapter->allOptions()['mode']->desc());
+        $this->assertSame('[a|b]', $adapter->allOptions()['limit']->desc());
+        $this->assertSame('-l', $adapter->allOptions()['limit']->short());
+    }
+
     public function testTheFormatFlagsReachTheOutput(): void
     {
         $extension = new FakeExtension(
