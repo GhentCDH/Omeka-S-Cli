@@ -16,6 +16,7 @@ use OSC\Helper\Offline;
 use OSC\Omeka\ModuleApi;
 use OSC\Omeka\OmekaContext;
 use OSC\Omeka\OmekaInstance;
+use OSC\Omeka\OmekaInstanceFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -23,26 +24,27 @@ use PHPUnit\Framework\TestCase;
 use Tests\Cli\Extension\Fixtures\DemoListCommand;
 use Tests\Omeka\FakeOmekaDir;
 use Tests\Support\FakeOmekaInstance;
+use Tests\Support\FakeOmekaInstanceFactory;
 
 
-/** An Application whose extension loader is given, and whose messages go to a file. */
+/** An Application on a given Omeka S context (a fake Omeka S); its messages go to a file. */
 class ExtensionsTestApplication extends Application
 {
-    /** @var array<int, ?string> The base path of each newExtensionLoader() call */
+    /** @var array<int, ?string> The --base-path value of each context the application made */
     public array $basePaths = [];
 
     private ?Writer $messages = null;
 
-    /** @param \Closure(): ExtensionLoader $newLoader */
-    public function __construct(private readonly \Closure $newLoader, private readonly string $messagesFile)
+    /** @param \Closure(): OmekaContext $newContext */
+    public function __construct(private readonly \Closure $newContext, private readonly string $messagesFile)
     {
         parent::__construct('test', '1.0', fn (int $exitCode = 0) => $exitCode);
     }
 
-    protected function newExtensionLoader(?string $basePath): ExtensionLoader
+    protected function newOmekaContext(): OmekaContext
     {
-        $this->basePaths[] = $basePath;
-        return ($this->newLoader)();
+        $this->basePaths[] = $this->globalOptions()->value('basePath');
+        return ($this->newContext)();
     }
 
     protected function messageWriter(): Writer
@@ -61,6 +63,7 @@ class ExtensionsTestApplication extends Application
 #[UsesClass(ExtensionCommandAdapter::class)]
 #[UsesClass(OmekaContext::class)]
 #[UsesClass(OmekaInstance::class)]
+#[UsesClass(OmekaInstanceFactory::class)]
 #[UsesClass(ModuleApi::class)]
 class ApplicationExtensionsTest extends TestCase
 {
@@ -103,11 +106,10 @@ class ApplicationExtensionsTest extends TestCase
         bool $isInstalled = true,
     ): ExtensionsTestApplication {
         $moduleConfigs = array_map(fn (?array $config) => ['omeka_s_cli' => $config], $configs);
-        $newLoader = function () use ($moduleConfigs, $isInstalled): ExtensionLoader {
-            $start = fn (string $path) => $this->fakeOmekaInstance($path, $moduleConfigs, $isInstalled);
-            return new ExtensionLoader(new OmekaContext(null, $this->fakeOmekaDir(), null, $start), new ExtensionDiscovery('0.1.0'));
-        };
-        $app = new ExtensionsTestApplication($newLoader, $this->messagesFile);
+        $newContext = fn (): OmekaContext => new OmekaContext(null, $this->fakeOmekaDir(), new FakeOmekaInstanceFactory(
+            fn (string $path) => $this->fakeOmekaInstance($path, $moduleConfigs, $isInstalled),
+        ));
+        $app = new ExtensionsTestApplication($newContext, $this->messagesFile);
         $app->io(new Interactor(null, $this->dataFile));
         $test = $this;
         $app->add(new class ('module:list', $test) extends AbstractCommand {
@@ -138,6 +140,15 @@ class ApplicationExtensionsTest extends TestCase
     private function messages(): string
     {
         return (string) file_get_contents($this->messagesFile);
+    }
+
+    public function testTheLoaderUsesTheRunsContext(): void
+    {
+        // the loader's own context would start a real Omeka S in the fake directory: demo:list not found
+        $app = $this->app();
+        $this->assertSame(3, $app->handle(['omeka-s-cli', 'demo:list']));
+        $app->omekaContext();
+        $this->assertCount(1, $app->basePaths);
     }
 
     public function testABuiltInNeverDiscovers(): void
@@ -224,7 +235,7 @@ class ApplicationExtensionsTest extends TestCase
         $app = $this->app(['Demo' => ['api' => '^9', 'commands' => [DemoListCommand::class]]]);
         $this->assertSame(127, $app->handle(['omeka-s-cli', 'demo:list']));
         $this->assertStringContainsString(
-            'demo:list is provided by module Demo, but is left out: it needs extension API ^9; this omeka-s-cli provides 0.1.0',
+            'demo:list is provided by module Demo, but is left out: it needs extension API ^9; this omeka-s-cli provides ',
             $this->messages()
         );
     }

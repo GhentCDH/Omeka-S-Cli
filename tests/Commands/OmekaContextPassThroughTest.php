@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\Omeka\FakeOmekaDir;
 use Tests\Support\CommandLine;
 
-/** Each command resolves Omeka S through its own OmekaContext, built from the Application's --base-path. */
+/** Commands resolve Omeka S through their Application's OmekaContext: its --base-path, its working directory. */
 #[CoversClass(AbstractCommand::class)]
 #[UsesClass(OmekaContext::class)]
 #[UsesClass(Reporter::class)]
@@ -40,6 +40,11 @@ class OmekaContextPassThroughTest extends TestCase
                 return $this->subCommand($name);
             }
 
+            public function context(): OmekaContext
+            {
+                return $this->omekaContext();
+            }
+
             /** @return string[] */
             public function childArguments(array $arguments, array $globalOverrides = []): array
             {
@@ -49,9 +54,9 @@ class OmekaContextPassThroughTest extends TestCase
     }
 
     /** An Application holding test:parent and test:context, its global options parsed from $globals. */
-    private function application(array $globals): Application
+    private function application(array $globals, ?string $workingDirectory = null): Application
     {
-        $app = new Application('test');
+        $app = new Application('test', workingDirectory: $workingDirectory);
         $app->io(new Interactor(null, 'php://memory'));
         $app->add($this->command('test:parent'));
         $app->add($this->command());
@@ -74,6 +79,22 @@ class OmekaContextPassThroughTest extends TestCase
         $second = CommandLine::parse($this->command(), ['test:context', '-b', $b]);
         $this->assertSame($a, $first->resolveOmekaPath());
         $this->assertSame($b, $second->resolveOmekaPath());
+    }
+
+    public function testCommandsShareTheApplicationsContext(): void
+    {
+        $app = $this->application(['-b', $this->fakeOmekaDir()]);
+        $context = $app->commands()['test:parent']->context();
+        $this->assertSame($context, $app->commands()['test:context']->context());
+        $this->assertSame($context, $app->omekaContext());
+    }
+
+    public function testTheWorkingDirectoryIsTheApplications(): void
+    {
+        $root = $this->fakeOmekaDir();
+        $app = $this->application([], "{$root}/modules");
+        $this->assertSame("{$root}/modules", $app->workingDirectory());
+        $this->assertSame($root, $app->commands()['test:context']->resolveOmekaPath());
     }
 
     public function testASubCommandWorksOnTheSameOmekaSAtTheSameVerbosity(): void
@@ -115,14 +136,8 @@ class OmekaContextPassThroughTest extends TestCase
     {
         // without -b, the child is told where this command found Omeka S
         $there = $this->fakeOmekaDir();
-        $parent = $this->application([])->commands()['test:parent'];
-        $chdir = getcwd();
-        chdir($there);
-        try {
-            $arguments = $parent->childArguments(['module:upgrade', 'Common']);
-        } finally {
-            chdir($chdir);
-        }
+        $parent = $this->application([], $there)->commands()['test:parent'];
+        $arguments = $parent->childArguments(['module:upgrade', 'Common']);
         $this->assertSame(['--base-path', $there], array_slice($arguments, 2, 2));
     }
 

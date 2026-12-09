@@ -11,6 +11,7 @@ use OSC\Cli\Extension\ExtensionLoader;
 use OSC\Commands\AbstractCommand;
 use OSC\Helper\Offline;
 use OSC\Omeka\OmekaContext;
+use OSC\Omeka\OmekaInstanceFactory;
 use OSC\Manager\AbstractManager;
 use Throwable;
 use OSC\Helper\UrlCredentials;
@@ -25,7 +26,23 @@ class Application extends \Ahc\Cli\Application
     /** What loading this run's extension commands gave; null until they are loaded. */
     private ?DiscoveredExtensions $extensions = null;
 
-    public function __construct(protected string $name, protected string $version = '0.0.1', ?callable $onExit = null)    {
+    /** Where the run started: a relative path on the command line, and the search for Omeka S, start here. */
+    private string $workingDirectory;
+
+    /** Where this run's Omeka S is; made on first use. */
+    private ?OmekaContext $omekaContext = null;
+
+    /**
+     * @param string|null $workingDirectory Where the run started (the entry point captures it before anything
+     *                                      can change it); default the current one
+     */
+    public function __construct(
+        protected string $name,
+        protected string $version = '0.0.1',
+        ?callable $onExit = null,
+        ?string $workingDirectory = null,
+    ) {
+        $this->workingDirectory = $workingDirectory ?? getcwd();
         // before the parent adds its default command, which keeps adhocore's own (unreachable) -v
         $this->globalOptions = new GlobalOptions();
         parent::__construct($name, $version, $onExit);
@@ -175,7 +192,7 @@ class Application extends \Ahc\Cli\Application
         if ($this->extensions !== null || $this->globalOptions->value('skipExtensions')) {
             return;
         }
-        $loader = $this->newExtensionLoader($this->globalOptions->value('basePath'));
+        $loader = $this->newExtensionLoader();
         $this->extensions = $loader->load(array_keys($this->commands()), $this->globalOptions);
         foreach ($this->extensions->commands() as $command) {
             $this->add($command);
@@ -185,17 +202,48 @@ class Application extends \Ahc\Cli\Application
     /** The warnings about the extension commands left out, on stderr at this run's verbosity. */
     private function reportExtensionWarnings(): void
     {
-        $reporter = new Reporter($this->messageWriter(), fn (): int => $this->verbosity());
+        $reporter = $this->reporter();
         foreach ($this->extensions?->warnings() ?? [] as $warning) {
             $reporter->warning($warning);
         }
     }
 
-    /** The loader for the Omeka S at $basePath (the --base-path value), else the one around the working directory. */
-    protected function newExtensionLoader(?string $basePath): ExtensionLoader
+    /** The loader of this run's extension commands, on this run's Omeka S. */
+    protected function newExtensionLoader(): ExtensionLoader
     {
-        $workingDirectory = defined('OMEKA_S_CLI_CWD') ? OMEKA_S_CLI_CWD : getcwd();
-        return new ExtensionLoader(new OmekaContext($basePath, $workingDirectory), ExtensionDiscovery::withInstalledApiVersion());
+        return new ExtensionLoader($this->omekaContext(), ExtensionDiscovery::withInstalledApiVersion());
+    }
+
+    /** Where the run started. */
+    public function workingDirectory(): string
+    {
+        return $this->workingDirectory;
+    }
+
+    /**
+     * Where this run's Omeka S is (the --base-path, else the search from the working directory): one for
+     * the run, shared by every command and the extension loader, so Omeka S is found and started once.
+     */
+    public function omekaContext(): OmekaContext
+    {
+        return $this->omekaContext ??= $this->newOmekaContext();
+    }
+
+    /** The context of this run, made once by omekaContext(); tests override it. */
+    protected function newOmekaContext(): OmekaContext
+    {
+        return new OmekaContext(
+            $this->globalOptions->value('basePath'),
+            $this->workingDirectory,
+            new OmekaInstanceFactory(),
+            $this->reporter(),
+        );
+    }
+
+    /** The Application's own messages (on stderr, at this run's verbosity). */
+    public function reporter(): Reporter
+    {
+        return new Reporter($this->messageWriter(), fn (): int => $this->verbosity());
     }
 
     /** Where the Application's own messages go (stderr); tests override it. */

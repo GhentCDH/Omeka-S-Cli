@@ -8,17 +8,20 @@ use OSC\Helper\OmekaVersion;
 use OSC\Helper\Path;
 use OSC\Omeka\OmekaContext;
 use OSC\Omeka\OmekaInstance;
+use OSC\Omeka\OmekaInstanceFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\FakeOmekaInstance;
+use Tests\Support\FakeOmekaInstanceFactory;
 
 #[CoversClass(OmekaContext::class)]
 #[UsesClass(OmekaVersion::class)]
 #[UsesClass(Path::class)]
 #[UsesClass(OmekaNotInstalledException::class)]
 #[UsesClass(OmekaInstance::class)]
+#[UsesClass(OmekaInstanceFactory::class)]
 class OmekaContextTest extends TestCase
 {
     use FakeOmekaDir;
@@ -32,14 +35,14 @@ class OmekaContextTest extends TestCase
     public function testFindsTheInstallationFromASubdirectory(): void
     {
         $root = $this->fakeOmekaDir();
-        $context = new OmekaContext(null, $root . '/modules');
+        $context = new OmekaContext(null, $root . '/modules', new OmekaInstanceFactory());
         $this->assertSame($root, $context->findPath());
         $this->assertSame($root, $context->path());
     }
 
     public function testNothingFoundOutsideAnInstallation(): void
     {
-        $context = new OmekaContext(null, $this->emptyTempDir());
+        $context = new OmekaContext(null, $this->emptyTempDir(), new OmekaInstanceFactory());
         $this->assertNull($context->findPath());
         $this->assertFalse($context->isAvailable());
         $this->expectExceptionMessage('Could not find a valid Omeka S context.');
@@ -48,7 +51,7 @@ class OmekaContextTest extends TestCase
 
     public function testAMissingBasePathThrows(): void
     {
-        $context = new OmekaContext($this->emptyTempDir() . '/nope', '/');
+        $context = new OmekaContext($this->emptyTempDir() . '/nope', '/', new OmekaInstanceFactory());
         $this->expectExceptionMessage('The provided base path does not exist.');
         $context->findPath();
     }
@@ -56,7 +59,7 @@ class OmekaContextTest extends TestCase
     public function testABasePathThatIsNoInstallationThrows(): void
     {
         $dir = $this->emptyTempDir();
-        $context = new OmekaContext($dir, '/');
+        $context = new OmekaContext($dir, '/', new OmekaInstanceFactory());
         $this->expectExceptionMessage("The provided base path {$dir} does not contain a valid Omeka S context.");
         $context->findPath();
     }
@@ -64,7 +67,7 @@ class OmekaContextTest extends TestCase
     public function testARelativeBasePathIsResolvedFromTheWorkingDirectory(): void
     {
         $root = $this->fakeOmekaDir();
-        $context = new OmekaContext('./omeka', dirname($root));
+        $context = new OmekaContext('./omeka', dirname($root), new OmekaInstanceFactory());
         $this->assertSame($root, $context->path());
     }
 
@@ -78,14 +81,14 @@ class OmekaContextTest extends TestCase
         $root = $this->fakeOmekaDir();
         $reporter = $this->createMock(Reporter::class);
         $reporter->expects($this->once())->method('debug')->with("Omeka S found at {$root}");
-        $context = new OmekaContext(null, $root, $reporter);
+        $context = new OmekaContext(null, $root, new OmekaInstanceFactory(), $reporter);
         $context->path();
         $context->path();
     }
 
     public function testTheVersionIsReadFromTheFiles(): void
     {
-        $context = new OmekaContext(null, $this->fakeOmekaDir());
+        $context = new OmekaContext(null, $this->fakeOmekaDir(), new OmekaInstanceFactory());
         $this->assertSame('4.2.1', $context->version());
     }
 
@@ -114,10 +117,10 @@ class OmekaContextTest extends TestCase
         $root = $this->fakeOmekaDir();
         $instance = $this->createStub(OmekaInstance::class);
         $bootstrappedPath = null;
-        $context = new OmekaContext(null, $root, null, function (string $path) use ($instance, &$bootstrappedPath) {
+        $context = new OmekaContext(null, $root, new FakeOmekaInstanceFactory(function (string $path) use ($instance, &$bootstrappedPath) {
             $bootstrappedPath = $path;
             return $instance;
-        });
+        }));
         $this->assertSame($instance, $context->bootstrappedInstance());
         $this->assertSame($root, $bootstrappedPath);
     }
@@ -143,6 +146,6 @@ class OmekaContextTest extends TestCase
     {
         $root = $this->fakeOmekaDir();
         $instance = $this->fakeOmekaInstance($root, isInstalled: $isInstalled);
-        return new OmekaContext(null, $root, null, fn() => $instance);
+        return new OmekaContext(null, $root, new FakeOmekaInstanceFactory(fn() => $instance));
     }
 }
