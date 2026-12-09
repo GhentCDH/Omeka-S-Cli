@@ -3,6 +3,7 @@ namespace OSC\Commands\Module;
 
 use InvalidArgumentException;
 use Omeka\Module\Manager as ModuleManager;
+use OSC\Addon\AddonVersion;
 use OSC\Addon\ModuleDependencyOrder;
 
 class InstallCommand extends AbstractModuleCommand
@@ -43,7 +44,7 @@ class InstallCommand extends AbstractModuleCommand
 
             $moduleApi->install($module);
             $version = $module->getIni('version');
-            $this->success("Module '{$moduleId}'" . ($version ? " v{$version}" : '') . " installed.");
+            $this->success(trim("Module '{$moduleId}' " . AddonVersion::display($version)) . ' installed.');
         }
 
         if ($all) {

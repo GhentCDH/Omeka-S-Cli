@@ -28,7 +28,7 @@ final class PlainOption extends Option
         if (!$withDefault || $this->shownDefault === null || $this->shownDefault === '') {
             return parent::desc($withDefault);
         }
-        return ltrim(sprintf('%s [default: %s]', $this->desc, json_encode($this->shownDefault)));
+        return HelpWriter::withDefault($this->desc, $this->shownDefault);
     }
 
     protected function parse(string $raw): void

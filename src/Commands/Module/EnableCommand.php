@@ -3,6 +3,7 @@ namespace OSC\Commands\Module;
 
 use InvalidArgumentException;
 use Omeka\Module\Manager as ModuleManager;
+use OSC\Addon\AddonVersion;
 use OSC\Addon\ModuleDependencyOrder;
 
 class EnableCommand extends AbstractModuleCommand
@@ -42,7 +43,7 @@ class EnableCommand extends AbstractModuleCommand
 
             $moduleApi->enable($module);
             $version = $module->getIni('version');
-            $this->success("Module '{$moduleId}'" . ($version ? " v{$version}" : '') . " enabled.");
+            $this->success(trim("Module '{$moduleId}' " . AddonVersion::display($version)) . ' enabled.');
         }
 
         if ($all) {

@@ -262,6 +262,52 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->assertSame(['file' => 'a', 'files' => ['b', 'c']], $input->values());
     }
 
+    public function testAnArgumentFilterConvertsTheValue(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:show')->argument('<id>', filter: 'intval');
+        $input = $this->runWith(new FakeExtension($configure), ['42'])->input;
+        $this->assertSame(42, $input->value('id'));
+    }
+
+    public function testAnArgumentFilterConvertsEachRepeatedValue(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:show')->argument('[ids...]', filter: 'intval');
+        $input = $this->runWith(new FakeExtension($configure), ['1', '2'])->input;
+        $this->assertSame([1, 2], $input->value('ids'));
+    }
+
+    public function testALeftOutArgumentKeepsItsDefaultUnfiltered(): void
+    {
+        $refuse = fn (string $value) => throw new \InvalidArgumentException("filtered {$value}");
+        $configure = fn (Definition $d) => $d->name('demo:show')->argument('[n]', filter: $refuse, default: 'x');
+        $input = $this->runWith(new FakeExtension($configure), [])->input;
+        $this->assertSame('x', $input->value('n'));
+    }
+
+    public function testALeftOutRepeatingArgumentGetsItsDefaultAsAList(): void
+    {
+        // like an unfiltered one: adhocore makes a repeating argument's default a list
+        $configure = fn (Definition $d) => $d->name('demo:show')->argument('[ids...]', filter: 'intval', default: 'x');
+        $input = $this->runWith(new FakeExtension($configure), [])->input;
+        $this->assertSame(['x'], $input->value('ids'));
+    }
+
+    public function testAFilteredArgumentsDefaultShowsInHelp(): void
+    {
+        $configure = fn (Definition $d) => $d->name('demo:show')->argument('[n]', 'How many', 'intval', 3);
+        $this->assertSame('How many [default: 3]', $this->adapter(new FakeExtension($configure))->allArguments()['n']->desc(true));
+    }
+
+    public function testAnArgumentFilterMayRefuseAValue(): void
+    {
+        $refuse = fn (string $value) => throw new \InvalidArgumentException('bad');
+        $adapter = $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:show')->argument('<id>', filter: $refuse)));
+        $adapter->parse(['omeka-s-cli', '42']);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('bad');
+        $adapter->execute();
+    }
+
     public function testTheSpecCanBeANamedArgument(): void
     {
         $configure = fn (Definition $d) => $d->name('demo:list')->argument(spec: '<file>')->option(spec: '--level <n>');
@@ -369,6 +415,15 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->assertSame('<n> The level', $adapter->allOptions()['level']->desc());
         $this->assertSame('[date]', $adapter->allOptions()['since']->desc());
         $this->assertSame('Force it', $adapter->allOptions()['force']->desc());
+    }
+
+    public function testHelpShowsAnAlternativesPlaceholderAsWritten(): void
+    {
+        $adapter = $this->adapter(new FakeExtension(fn (Definition $d) => $d->name('demo:list')
+            ->option('--mode <0|1>', 'The mode')->option('-l, --limit [a|b]')));
+        $this->assertSame('<0|1> The mode', $adapter->allOptions()['mode']->desc());
+        $this->assertSame('[a|b]', $adapter->allOptions()['limit']->desc());
+        $this->assertSame('-l', $adapter->allOptions()['limit']->short());
     }
 
     public function testTheFormatFlagsReachTheOutput(): void

@@ -21,6 +21,16 @@ omeka-s-cli greeting:hello Ada --json 2>&1 >/dev/null | grep 'Greeting Ada' > /d
 # the command list shows the command
 omeka-s-cli | grep 'greeting:hello' > /dev/null
 
+# --8<-- [start:user]
+omeka-s-cli greeting:user admin@example.org
+omeka-s-cli greeting:user nobody@example.org --ignore-not-found
+# --8<-- [end:user]
+omeka-s-cli greeting:user admin@example.org 2>/dev/null | grep 'Hello, ' > /dev/null
+omeka-s-cli greeting:user 1 --json 2>/dev/null | jq -e '.[0].greeting | startswith("Hello, ")'
+! omeka-s-cli greeting:user nobody@example.org 2> "$SCRATCH_DIR/not-found.txt" || exit 1
+grep "User 'nobody@example.org' was not found." "$SCRATCH_DIR/not-found.txt" > /dev/null
+omeka-s-cli greeting:user nobody@example.org --ignore-not-found 2>&1 | grep 'Nothing to do.' > /dev/null
+
 # --8<-- [start:skip]
 omeka-s-cli --skip-extensions
 # --8<-- [end:skip]

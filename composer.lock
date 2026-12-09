@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f341e7dca2f65dabf8b6255b2a208983",
+    "content-hash": "5ac9e8ccc1042fe64bc5720b78726d18",
     "packages": [
         {
             "name": "adhocore/cli",
@@ -403,23 +403,23 @@
         },
         {
             "name": "omeka-s-contrib/omeka-s-cli-extension",
-            "version": "v0.1.1",
+            "version": "v0.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/omeka-s-contrib/omeka-s-cli-extension.git",
-                "reference": "b910134be04159d9b49c9a693f0aa887fecfed79"
+                "reference": "2c41ae5f30477ac66fce7a6c5e5eaea28b95b7f6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/omeka-s-contrib/omeka-s-cli-extension/zipball/b910134be04159d9b49c9a693f0aa887fecfed79",
-                "reference": "b910134be04159d9b49c9a693f0aa887fecfed79",
+                "url": "https://api.github.com/repos/omeka-s-contrib/omeka-s-cli-extension/zipball/2c41ae5f30477ac66fce7a6c5e5eaea28b95b7f6",
+                "reference": "2c41ae5f30477ac66fce7a6c5e5eaea28b95b7f6",
                 "shasum": ""
             },
             "require": {
                 "php": "^8.2"
             },
             "suggest": {
-                "laminas/laminas-servicemanager": "The service manager type in OSC\\Extension\\Omeka (provided by Omeka S)",
+                "laminas/laminas-servicemanager": "The service locator type in OSC\\Extension\\Omeka (provided by Omeka S)",
                 "omeka/omeka-s": "The API manager type in OSC\\Extension\\Omeka (provided by Omeka S)"
             },
             "type": "library",
@@ -449,7 +449,7 @@
                 "issues": "https://github.com/omeka-s-contrib/omeka-s-cli-extension/issues",
                 "source": "https://github.com/omeka-s-contrib/omeka-s-cli-extension"
             },
-            "time": "2026-12-08T17:26:47+00:00"
+            "time": "2026-12-09T07:50:49+00:00"
         },
         {
             "name": "opis/json-schema",

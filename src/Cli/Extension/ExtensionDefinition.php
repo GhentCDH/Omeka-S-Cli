@@ -32,9 +32,9 @@ final class ExtensionDefinition implements Definition
         return $this;
     }
 
-    public function argument(string $spec, string $description = '', mixed $default = null): static
+    public function argument(string $spec, string $description = '', ?callable $filter = null, mixed $default = null): static
     {
-        $this->parameters[] = ['kind' => 'argument', 'spec' => $spec, 'description' => $description, 'filter' => null, 'default' => $default];
+        $this->parameters[] = ['kind' => 'argument', 'spec' => $spec, 'description' => $description, 'filter' => $filter, 'default' => $default];
         return $this;
     }
 
@@ -67,7 +67,7 @@ final class ExtensionDefinition implements Definition
     }
 
     /**
-     * The arguments and options, in declaration order (an argument has no filter).
+     * The arguments and options, in declaration order.
      *
      * @return list<array{kind: 'argument'|'option', spec: string, description: string, filter: ?callable, default: mixed}>
      */

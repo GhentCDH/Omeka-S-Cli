@@ -5,6 +5,7 @@ use Exception;
 use OSC\Addon\AddonIni;
 use OSC\Addon\AddonReference;
 use OSC\Addon\AddonType;
+use OSC\Addon\AddonVersion;
 use OSC\Addon\InstalledAddons;
 use OSC\Downloader\AddonResolver;
 use OSC\Exceptions\AddonExistsException;
@@ -134,7 +135,7 @@ class DownloadCommand extends AbstractModuleCommand
         }
 
         $version = $moduleIni->version();
-        $this->success("Module '{$moduleDirName}'" . ($version ? " v{$version}" : '') . " downloaded.");
+        $this->success(trim("Module '{$moduleDirName}' " . AddonVersion::display($version)) . ' downloaded.');
 
         if ($install) {
             $this->subCommand('module:install')->execute($moduleDirName);

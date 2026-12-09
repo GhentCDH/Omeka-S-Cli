@@ -5,6 +5,7 @@ use Exception;
 use OSC\Addon\AddonIni;
 use OSC\Addon\AddonReference;
 use OSC\Addon\AddonType;
+use OSC\Addon\AddonVersion;
 use OSC\Addon\InstalledAddons;
 use OSC\Downloader\AddonResolver;
 use OSC\Exceptions\AddonExistsException;
@@ -130,7 +131,7 @@ class DownloadCommand extends AbstractThemeCommand
         }
 
         $version = $themeIni->version();
-        $this->success("Theme '{$themeDirName}'" . ($version ? " v{$version}" : '') . " downloaded.");
+        $this->success(trim("Theme '{$themeDirName}' " . AddonVersion::display($version)) . ' downloaded.');
     }
 
     private function removeTheme(string $path): void

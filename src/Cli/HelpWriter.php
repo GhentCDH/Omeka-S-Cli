@@ -53,6 +53,15 @@ class HelpWriter extends OutputHelper
         return "(also: {$option->env()}={$value})";
     }
 
+    /** A description with the default help shows for it, as adhocore writes it: 'Level [default: 3]'. */
+    public static function withDefault(string $description, mixed $default): string
+    {
+        if ($default === null || $default === '') {
+            return $description;
+        }
+        return ltrim(sprintf('%s [default: %s]', $description, json_encode($default)));
+    }
+
     /** The legend of a command's help, under its options. */
     public static function legend(): string
     {
