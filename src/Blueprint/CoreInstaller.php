@@ -68,8 +68,8 @@ class CoreInstaller
         }
 
         // 3. detect an existing install and reset it (guarded by --force)
-        $this->assertDatabaseReachable($database);
-        if ($this->databaseHasOmekaTables($database)) {
+        $pdo = $this->connect($database);
+        if ($this->hasOmekaTables($pdo)) {
             if (!$force) {
                 throw new Exception(
                     "Omeka S is already installed at {$targetPath}. Pass --force to reset it "
@@ -77,7 +77,7 @@ class CoreInstaller
                 );
             }
             $this->reporter->note('Resetting the database (dropping all tables) ...');
-            $this->dropAllTables($database);
+            $this->dropAllTables($pdo);
         }
 
         // 4. install the core (in-process, empty database)
@@ -133,7 +133,7 @@ class CoreInstaller
     public function assertExistingInstallDeployable(DatabaseConfig $database, bool $force): void
     {
         $path = $this->command->resolveOmekaPath();
-        if (!$this->databaseHasOmekaTables($database)) {
+        if (!$this->hasOmekaTables($this->connect($database))) {
             throw new Exception("Omeka S is not installed at {$path}. Omit '--skip core' to install it.");
         }
         if (!$force) {
@@ -143,10 +143,11 @@ class CoreInstaller
 
     // ── database helpers (raw PDO, no Omeka bootstrap) ────────────────────────────────────────────
 
-    private function assertDatabaseReachable(DatabaseConfig $database): void
+    /** A connection to the deploy's database, with what to do when there is none. */
+    private function connect(DatabaseConfig $database): PDO
     {
         try {
-            $database->getPdo(true);
+            return $database->connect();
         } catch (Throwable $e) {
             throw new Exception(
                 "Cannot connect to database '{$database->getDbname()}' at '{$database->getHost()}'. "
@@ -156,20 +157,15 @@ class CoreInstaller
         }
     }
 
-    private function databaseHasOmekaTables(DatabaseConfig $database): bool
+    private function hasOmekaTables(PDO $pdo): bool
     {
-        try {
-            $tables = $database->getPdo(true)->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-        } catch (Throwable) {
-            return false;
-        }
+        $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
         // "setting" is a core Omeka S table; its presence means the schema is installed
         return in_array('setting', $tables, true);
     }
 
-    private function dropAllTables(DatabaseConfig $database): void
+    private function dropAllTables(PDO $pdo): void
     {
-        $pdo = $database->getPdo(true);
         $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
         if (!$tables) {
             return;

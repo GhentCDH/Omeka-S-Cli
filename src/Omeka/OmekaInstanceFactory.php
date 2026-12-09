@@ -4,6 +4,7 @@ namespace OSC\Omeka;
 
 use Exception;
 use LogicException;
+use OSC\Helper\Config\DatabaseConfig;
 
 /**
  * Starts Omeka S, once per process: PHP loads Omeka's classes (and every active module's) only once,
@@ -13,10 +14,10 @@ use LogicException;
 class OmekaInstanceFactory
 {
     /**
-     * Seconds to wait for the database server to accept a connection, instead of pdo_mysql's 30: an
-     * unreachable database fails a command (or the command list, which looks for extension commands) quickly.
+     * The database connect timeout of Omeka S's connection: an unreachable database fails a command (or
+     * the command list, which looks for extension commands) quickly.
      */
-    public const CONNECT_TIMEOUT = 5;
+    public const CONNECT_TIMEOUT = DatabaseConfig::CONNECT_TIMEOUT;
 
     protected static ?OmekaInstance $instance = null;
 
