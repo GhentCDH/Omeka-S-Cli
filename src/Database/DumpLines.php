@@ -28,6 +28,9 @@ final class DumpLines
 
     private const SQL_LOG_BIN = '/^SET\s+@@SESSION\.SQL_LOG_BIN\b/i';
 
+    /** mysqldump/mariadb-dump switch the database's collation around a routine, trigger or event created under another one. */
+    private const ALTER_DATABASE = '/^' . self::VERSIONED . 'ALTER\s+(?:DATABASE|SCHEMA)\b/i';
+
     public static function isCreateTable(string $line): bool
     {
         return preg_match(self::CREATE_TABLE, $line) === 1;
@@ -60,6 +63,11 @@ final class DumpLines
     public static function isGtidPurged(string $line): bool
     {
         return preg_match(self::GTID_PURGED, $line) === 1;
+    }
+
+    public static function isAlterDatabase(string $line): bool
+    {
+        return preg_match(self::ALTER_DATABASE, $line) === 1;
     }
 
     public static function isSqlLogBin(string $line): bool

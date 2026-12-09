@@ -36,14 +36,11 @@ class DumpCompatibilityTest extends TestCase
     public function testTheOneDatabasesStatementsAreLeftOut(): void
     {
         $original = file(self::FIXTURES . '/databases.sql');
-        $kept = array_values(array_filter(
-            $original,
-            fn (string $line) => !preg_match('/^(\/\*!40000 DROP DATABASE|CREATE DATABASE|USE )/', $line)
-        ));
-        $this->assertCount(count($original) - 4, $kept);
-        // every other line as it was, but for its DEFINER
+        $leftOut = fn (string $line) => preg_match('/^(\/\*!40000 DROP DATABASE|CREATE DATABASE|USE )/', $line) === 1;
+        $this->assertCount(4, array_filter($original, $leftOut));
+        // every other line as it was, but for its DEFINER; a line left out stays as an empty line
         $this->assertSame(
-            implode('', array_map([DumpLines::class, 'withCurrentUserAsDefiner'], $kept)),
+            implode('', array_map(fn (string $line) => $leftOut($line) ? "\n" : DumpLines::withCurrentUserAsDefiner($line), $original)),
             $this->compatible('databases.sql', 'osc_fx')
         );
     }
@@ -89,7 +86,7 @@ class DumpCompatibilityTest extends TestCase
         $this->assertStringNotContainsString('@@SESSION.SQL_LOG_BIN=', $output);
         $this->assertStringNotContainsString('SET @@SESSION.SQL_LOG_BIN = @MYSQLDUMP_TEMP_LOG_BIN;', $output);
         $this->assertStringContainsString("\n-- Table structure for table `osc_log`\n", $output);
-        $this->assertSame(194 - 5, substr_count($output, "\n"));
+        $this->assertSame(194, substr_count($output, "\n"), 'Every line is still there: the client\'s "at line N" matches the file.');
     }
 
     public function testTheSandboxLineIsKept(): void
@@ -115,7 +112,18 @@ class DumpCompatibilityTest extends TestCase
             new LinePiece(2, "CREATE TABLE t (id int);\n", true),
         ];
         $output = implode('', iterator_to_array((new DumpCompatibility(null))->blocks($pieces), false));
-        $this->assertSame("CREATE TABLE t (id int);\n", $output);
+        $this->assertSame("\nCREATE TABLE t (id int);\n", $output);
+    }
+
+    /** mysqldump/mariadb-dump switch the database's collation around a routine created under another one. */
+    public function testAlterDatabaseLinesAreLeftOut(): void
+    {
+        $lines = [
+            "ALTER DATABASE `omeka` CHARACTER SET latin1 COLLATE latin1_swedish_ci ;\n",
+            "CREATE DEFINER=`root`@`%` PROCEDURE `p`() SELECT 1 ;;\n",
+            "/*!40101 ALTER SCHEMA `omeka` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci */ ;\n",
+        ];
+        $this->assertSame("\nCREATE DEFINER=CURRENT_USER PROCEDURE `p`() SELECT 1 ;;\n\n", $this->compatibleLines($lines));
     }
 
     public function testBlocksAreAboutOneMebibyte(): void

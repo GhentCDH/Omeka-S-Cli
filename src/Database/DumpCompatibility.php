@@ -10,10 +10,13 @@ namespace OSC\Database;
  * - a DEFINER naming a user becomes DEFINER=CURRENT_USER: that user rarely exists on the target, and
  *   only an administrator may name another one;
  * - SET @@GLOBAL.GTID_PURGED (over every line up to its ';') and SET @@SESSION.SQL_LOG_BIN are left
- *   out: they need administrator rights.
+ *   out: they need administrator rights;
+ * - ALTER DATABASE/SCHEMA is left out: the tools write it to give a routine, trigger or event the
+ *   source database's collation, and the target keeps its own (D3).
  *
- * Every other line, and every piece of a line but its start, passes unchanged. The result comes in
- * blocks of about DumpFile::BLOCK bytes, for the client's input.
+ * A line left out becomes an empty line, so the client's "at line N" is the line of the file. Every
+ * other line, and every piece of a line but its start, passes unchanged. The result comes in blocks
+ * of about DumpFile::BLOCK bytes, for the client's input.
  */
 final class DumpCompatibility
 {
@@ -42,6 +45,9 @@ final class DumpCompatibility
             } else {
                 $text = $isLeavingOutLine ? '' : $piece->text;
             }
+            if ($isLeavingOutLine && str_ends_with($piece->text, "\n")) {
+                $text = "\n";
+            }
 
             if ($isInGtidPurged && str_ends_with($piece->text, "\n") && str_ends_with(rtrim($piece->text), ';')) {
                 $isInGtidPurged = false;
@@ -60,7 +66,7 @@ final class DumpCompatibility
 
     private function isLeftOut(string $lineStart): bool
     {
-        if (DumpLines::isGtidPurged($lineStart) || DumpLines::isSqlLogBin($lineStart)) {
+        if (DumpLines::isGtidPurged($lineStart) || DumpLines::isSqlLogBin($lineStart) || DumpLines::isAlterDatabase($lineStart)) {
             return true;
         }
         $named = DumpLines::databaseNamedBy($lineStart);

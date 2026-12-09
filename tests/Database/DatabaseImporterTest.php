@@ -113,7 +113,7 @@ class DatabaseImporterTest extends TestCase
     {
         $sql = self::SANDBOX . "CREATE DATABASE /*!32312 IF NOT EXISTS*/ `osc_probe`;\nUSE `osc_probe`;\nCREATE TABLE t (id int);\n";
         [$runner] = $this->import($sql, 'osc_probe', new FakeDatabase());
-        $this->assertStringEndsWith(self::SANDBOX . "CREATE TABLE t (id int);\n", $this->clientInput($runner));
+        $this->assertStringEndsWith(self::SANDBOX . "\n\nCREATE TABLE t (id int);\n", $this->clientInput($runner));
         $this->assertStringNotContainsString('USE ', $this->clientInput($runner));
     }
 }
