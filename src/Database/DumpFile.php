@@ -20,10 +20,19 @@ final class DumpFile
     /** The most of a statement a message quotes. */
     private const QUOTE_LENGTH = 60;
 
+    /** Whether $path is a copy of standard input, removed by close(). */
+    private bool $isSpooled = false;
+
     private function __construct(
         private readonly string $path,
-        private readonly bool $isGzip
+        private readonly bool $isGzip,
+        private readonly string $display
     ) {
+    }
+
+    public function __destruct()
+    {
+        $this->close();
     }
 
     /**
@@ -34,17 +43,50 @@ final class DumpFile
         if (!is_file($path)) {
             throw new RuntimeException("The file '{$path}' does not exist.");
         }
-        $handle = self::openHandle($path);
-        $magic = fread($handle, 2);
-        fclose($handle);
-
-        return new self($path, $magic === self::GZIP_MAGIC);
+        return new self($path, self::startsWithGzipMagic($path), $path);
     }
 
-    /** How messages name the dump. */
+    /**
+     * Copy a stream (standard input) to a private temporary file, so the dump can be checked in full
+     * before anything is dropped, and read again for the load. close() removes the copy.
+     *
+     * @param resource $stream
+     *
+     * @throws RuntimeException When the copy can't be written
+     */
+    public static function spool($stream, string $tempDir): self
+    {
+        // tempnam() creates the file readable by its owner only
+        $path = tempnam($tempDir, 'osc-dump-');
+        if ($path === false) {
+            throw new RuntimeException("Could not create a temporary file in '{$tempDir}'.");
+        }
+        $copy = fopen($path, 'wb');
+        $isCopied = $copy !== false && stream_copy_to_stream($stream, $copy) !== false;
+        $isCopied = $copy !== false && fclose($copy) && $isCopied;
+        if (!$isCopied) {
+            unlink($path);
+            throw new RuntimeException("Could not copy standard input to '{$path}'.");
+        }
+
+        $dump = new self($path, self::startsWithGzipMagic($path), 'standard input');
+        $dump->isSpooled = true;
+        return $dump;
+    }
+
+    /** How messages name the dump: its path, or 'standard input'. */
     public function display(): string
     {
-        return $this->path;
+        return $this->display;
+    }
+
+    /** Done with the dump: a copy of standard input is removed. A file stays. */
+    public function close(): void
+    {
+        if ($this->isSpooled && is_file($this->path)) {
+            unlink($this->path);
+        }
+        $this->isSpooled = false;
     }
 
     /**
@@ -159,6 +201,14 @@ final class DumpFile
     private function incompleteGzip(): InvalidDumpException
     {
         return new InvalidDumpException("'{$this->display()}' is not a complete gzip file.");
+    }
+
+    private static function startsWithGzipMagic(string $path): bool
+    {
+        $handle = self::openHandle($path);
+        $magic = fread($handle, 2);
+        fclose($handle);
+        return $magic === self::GZIP_MAGIC;
     }
 
     /** @return resource */

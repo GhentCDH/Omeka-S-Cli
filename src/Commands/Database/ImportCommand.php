@@ -13,20 +13,52 @@ use RuntimeException;
 
 class ImportCommand extends AbstractDatabaseCommand
 {
+    private const STDIN = '-';
+
     public function __construct()
     {
         parent::__construct('db:import', 'Replace the Omeka S database with a SQL dump');
-        $this->argument('<file>', 'Dump file (plain or gzipped)');
+        $this->argument('<file>', 'Dump file (plain or gzipped), - for standard input');
         $this->option('-f --force', 'Do not ask for confirmation', 'boolval', false);
         $this->usage(
             'db:import ~/backup/omeka.sql.gz<eol/>'
-            . 'db:import --force omeka.sql.gz'
+            . 'db:import --force omeka.sql.gz<eol/>'
+            . "ssh prd 'omeka-s-cli db:export -' | db:import - --force"
         );
     }
 
     public function execute(string $file, bool $force = false): void
     {
-        $dump = DumpFile::open(Path::normalize(Path::toAbsolutePath($file, $this->getCwd())));
+        $dump = $this->openDump($file, $force);
+        try {
+            $this->import($dump, $force);
+        } finally {
+            $dump->close();
+        }
+    }
+
+    /**
+     * D11: a dump on standard input is copied to a temporary file first, so it is checked in full
+     * before anything is dropped; there is no terminal to confirm on, so it needs --force.
+     *
+     * @throws RuntimeException When the file doesn't exist, or standard input can't be used
+     */
+    private function openDump(string $file, bool $force): DumpFile
+    {
+        if ($file !== self::STDIN) {
+            return DumpFile::open(Path::normalize(Path::toAbsolutePath($file, $this->getCwd())));
+        }
+        if (!$force) {
+            throw new RuntimeException("Reading the dump from standard input needs --force: the confirmation can't be asked there.");
+        }
+        if (stream_isatty(STDIN)) {
+            throw new RuntimeException('No dump on standard input: pipe one in, or give a file.');
+        }
+        return $this->info('Read standard input', work: fn () => DumpFile::spool(STDIN, sys_get_temp_dir()));
+    }
+
+    private function import(DumpFile $dump, bool $force): void
+    {
         $databaseInStatements = $this->info("Check {$dump->display()}", work: fn () => $dump->verify());
 
         $this->confirmReplace($dump, $databaseInStatements, $force);

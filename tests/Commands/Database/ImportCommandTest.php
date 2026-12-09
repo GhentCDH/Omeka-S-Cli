@@ -63,6 +63,13 @@ class ImportCommandTest extends TestCase
         $this->command($root, $file)->execute($file);
     }
 
+    public function testStdinNeedsForce(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("Reading the dump from standard input needs --force: the confirmation can't be asked there.");
+        $this->command($this->omekaDir(), '-')->execute('-');
+    }
+
     public function testWithoutATerminalForceIsRequired(): void
     {
         $root = $this->omekaDir();

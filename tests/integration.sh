@@ -1277,6 +1277,10 @@ assert_output_is       "a truncated dump leaves the database alone" "1"  $ROOT_S
 run "drop the marker table"                                         $ROOT_SQL omeka -e 'DROP TABLE osc_marker'
 assert_output_contains "without a terminal db:import needs --force" "confirm with --force"  bash -c "$CLI db:import $DB_DIR/a.sql.gz < /dev/null"
 
+assert_success         "db:export - | db:import - --force"          bash -c "set -o pipefail; $CLI db:export - | $CLI db:import - --force"
+assert_output_is       "the items are still the same"               "$ITEMS_BEFORE"  $ROOT_SQL omeka -e "$ITEM_COUNT"
+assert_output_contains "db:import - without --force is refused"     "needs --force"  bash -c "echo x | $CLI db:import -"
+
 # import: another database name (dev to production), a second instance on the same code
 T=/tmp/osc-db-target
 run "create database omeka_dbtarget"                                $ROOT_SQL -e "DROP DATABASE IF EXISTS omeka_dbtarget; CREATE DATABASE omeka_dbtarget; GRANT ALL ON omeka_dbtarget.* TO 'omeka'@'%'"

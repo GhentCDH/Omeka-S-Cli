@@ -154,6 +154,53 @@ class DumpFileTest extends TestCase
         $this->assertEquals(new LinePiece(3, "USE `a`;\n", true), $pieces[5]);
     }
 
+    /** @return resource */
+    private function stream(string $contents)
+    {
+        $stream = fopen('php://memory', 'w+b');
+        fwrite($stream, $contents);
+        rewind($stream);
+        return $stream;
+    }
+
+    public function testTheSpooledCopyIsPrivate(): void
+    {
+        $dump = DumpFile::spool($this->stream("CREATE TABLE t (id int);\n"), $this->dir);
+        $copies = glob("{$this->dir}/osc-dump-*");
+        $this->assertCount(1, $copies);
+        $this->assertSame(0600, fileperms($copies[0]) & 0777);
+        $this->assertSame('standard input', $dump->display());
+        $this->assertNull($dump->verify());
+        $dump->close();
+    }
+
+    public function testTheSpooledCopyIsRemovedOnClose(): void
+    {
+        $dump = DumpFile::spool($this->stream("CREATE TABLE t (id int);\n"), $this->dir);
+        $dump->close();
+        $this->assertSame([], glob("{$this->dir}/osc-dump-*"));
+
+        // and when it is dropped without close()
+        $dump = DumpFile::spool($this->stream("CREATE TABLE t (id int);\n"), $this->dir);
+        unset($dump);
+        $this->assertSame([], glob("{$this->dir}/osc-dump-*"));
+    }
+
+    public function testASpooledGzipIsDetected(): void
+    {
+        $sql = "CREATE TABLE t (id int);\nINSERT INTO t VALUES (1);\n";
+        $dump = DumpFile::spool($this->stream(gzencode($sql)), $this->dir);
+        $this->assertSame($sql, implode('', array_map(fn (LinePiece $piece) => $piece->text, $this->pieces($dump))));
+        $dump->close();
+    }
+
+    public function testClosingAFileLeavesIt(): void
+    {
+        $path = $this->file('dump.sql', 'x');
+        DumpFile::open($path)->close();
+        $this->assertFileExists($path);
+    }
+
     public function testAFileIsDisplayedByItsPath(): void
     {
         $path = $this->file('dump.sql', 'x');
