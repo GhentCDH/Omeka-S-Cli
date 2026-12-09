@@ -284,6 +284,14 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->assertSame('x', $input->value('n'));
     }
 
+    public function testALeftOutRepeatingArgumentGetsItsDefaultAsAList(): void
+    {
+        // like an unfiltered one: adhocore makes a repeating argument's default a list
+        $configure = fn (Definition $d) => $d->name('demo:show')->argument('[ids...]', filter: 'intval', default: 'x');
+        $input = $this->runWith(new FakeExtension($configure), [])->input;
+        $this->assertSame(['x'], $input->value('ids'));
+    }
+
     public function testAFilteredArgumentsDefaultShowsInHelp(): void
     {
         $configure = fn (Definition $d) => $d->name('demo:show')->argument('[n]', 'How many', 'intval', 3);

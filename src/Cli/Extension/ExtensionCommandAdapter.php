@@ -35,7 +35,7 @@ class ExtensionCommandAdapter extends AbstractCommand
     /** @var array<string, array{flag: string, needsValue: bool, filter: ?callable, default: mixed}> name => value option */
     private array $valueOptions = [];
 
-    /** @var array<string, array{filter: callable, default: mixed}> name => an argument that has a filter */
+    /** @var array<string, array{filter: callable, default: mixed, repeats: bool}> name => an argument that has a filter */
     private array $argumentFilters = [];
 
     /**
@@ -113,13 +113,15 @@ class ExtensionCommandAdapter extends AbstractCommand
     }
 
     /**
-     * @param array{filter: callable, default: mixed} $argument
+     * @param array{filter: callable, default: mixed, repeats: bool} $argument
      * @param string|string[]|null $parsed adhocore's value: null (or [] when it repeats) left out, else what was given
      */
     private function argumentValueOf(array $argument, mixed $parsed): mixed
     {
         if ($parsed === null || $parsed === []) {
-            return $argument['default'] ?? $parsed;
+            // the default, unfiltered; a list for a repeating argument, as adhocore gives an unfiltered one
+            $default = $argument['default'] ?? $parsed;
+            return $argument['repeats'] ? (array) $default : $default;
         }
         $filter = $argument['filter'];
         return is_array($parsed) ? array_map($filter, $parsed) : $filter($parsed);
@@ -135,10 +137,11 @@ class ExtensionCommandAdapter extends AbstractCommand
         } catch (AdhocoreException $e) {
             throw new DefinitionRefused($e->getMessage(), 0, $e);
         }
-        $name = array_key_last($this->allArguments());
+        $replayed = $this->allArguments();
+        $name = array_key_last($replayed);
         $this->declaredNames[] = $name;
         if ($filter !== null) {
-            $this->argumentFilters[$name] = ['filter' => $filter, 'default' => $default];
+            $this->argumentFilters[$name] = ['filter' => $filter, 'default' => $default, 'repeats' => $replayed[$name]->variadic()];
         }
     }
 
