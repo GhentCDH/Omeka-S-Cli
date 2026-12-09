@@ -1,0 +1,104 @@
+<?php
+namespace Tests\Database;
+
+use Ahc\Cli\Output\Writer;
+use OSC\Database\DumpTarget;
+use OSC\Helper\Path;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+#[CoversClass(DumpTarget::class)]
+#[UsesClass(Path::class)]
+class DumpTargetTest extends TestCase
+{
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir() . '/dump_target_' . uniqid();
+        mkdir($this->dir, 0700);
+    }
+
+    protected function tearDown(): void
+    {
+        Path::removeFolder($this->dir);
+    }
+
+    public function testTheFileIsPrivate(): void
+    {
+        $path = "{$this->dir}/dump.sql";
+        $target = DumpTarget::toFile($path, false);
+        $this->assertSame(0600, fileperms("{$path}.part") & 0777);
+        $target->write("CREATE TABLE t (id int);\n");
+        $target->commit();
+        $this->assertSame(0600, fileperms($path) & 0777);
+        $this->assertFileDoesNotExist("{$path}.part");
+        $this->assertSame("CREATE TABLE t (id int);\n", file_get_contents($path));
+        $this->assertSame($path, $target->path());
+        $this->assertSame(25, $target->bytesWritten());
+    }
+
+    public function testAGzNameIsCompressed(): void
+    {
+        $path = "{$this->dir}/dump.SQL.GZ";
+        $target = DumpTarget::toFile($path, false);
+        $target->write("CREATE TABLE t (id int);\n");
+        $target->write("INSERT INTO t VALUES (1);\n");
+        $target->commit();
+        $this->assertSame("\x1f\x8b", substr(file_get_contents($path), 0, 2));
+        $this->assertSame("CREATE TABLE t (id int);\nINSERT INTO t VALUES (1);\n", gzdecode(file_get_contents($path)));
+    }
+
+    public function testAnExistingFileIsRefused(): void
+    {
+        $path = "{$this->dir}/dump.sql";
+        file_put_contents($path, 'old');
+        try {
+            DumpTarget::toFile($path, false);
+            $this->fail('An existing file must be refused.');
+        } catch (RuntimeException $e) {
+            $this->assertSame("The file '{$path}' already exists. Use --force to overwrite it.", $e->getMessage());
+        }
+        $this->assertSame('old', file_get_contents($path));
+    }
+
+    public function testAnExistingFileIsOverwrittenWithOverwrite(): void
+    {
+        $path = "{$this->dir}/dump.sql";
+        file_put_contents($path, 'old');
+        $target = DumpTarget::toFile($path, true);
+        $this->assertSame('old', file_get_contents($path), 'The old file stays until the dump is complete.');
+        $target->write('new');
+        $target->commit();
+        $this->assertSame('new', file_get_contents($path));
+    }
+
+    public function testDiscardLeavesNothing(): void
+    {
+        $path = "{$this->dir}/dump.sql";
+        $target = DumpTarget::toFile($path, false);
+        $target->write('half');
+        $target->discard();
+        $this->assertFileDoesNotExist($path);
+        $this->assertFileDoesNotExist("{$path}.part");
+    }
+
+    public function testAMissingFolderIsRefused(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("The folder '{$this->dir}/missing' does not exist.");
+        DumpTarget::toFile("{$this->dir}/missing/dump.sql", false);
+    }
+
+    public function testStdoutGetsThePlainSql(): void
+    {
+        $out = "{$this->dir}/stdout";
+        $target = DumpTarget::toStdout(new Writer($out));
+        $target->write("CREATE TABLE t (id int);\n");
+        $target->commit();
+        $this->assertSame("CREATE TABLE t (id int);\n", file_get_contents($out));
+        $this->assertNull($target->path());
+    }
+}

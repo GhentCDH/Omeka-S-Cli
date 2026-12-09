@@ -1,0 +1,162 @@
+<?php
+namespace Tests\Database;
+
+use OSC\Database\DumpFile;
+use OSC\Database\DumpLines;
+use OSC\Database\InvalidDumpException;
+use OSC\Database\LinePiece;
+use OSC\Helper\Path;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+#[CoversClass(DumpFile::class)]
+#[CoversClass(DumpLines::class)]
+#[CoversClass(InvalidDumpException::class)]
+#[CoversClass(LinePiece::class)]
+#[UsesClass(Path::class)]
+class DumpFileTest extends TestCase
+{
+    private const FIXTURES = __DIR__ . '/../fixtures/dumps';
+
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir() . '/dump_file_' . uniqid();
+        mkdir($this->dir, 0700);
+    }
+
+    protected function tearDown(): void
+    {
+        Path::removeFolder($this->dir);
+    }
+
+    private function file(string $name, string $contents): string
+    {
+        $path = "{$this->dir}/{$name}";
+        file_put_contents($path, $contents);
+        return $path;
+    }
+
+    /** @return LinePiece[] */
+    private function pieces(DumpFile $dump): array
+    {
+        return iterator_to_array($dump->pieces(), false);
+    }
+
+    public function testPlainAndGzipReadTheSame(): void
+    {
+        $sql = file_get_contents(self::FIXTURES . '/definers.sql');
+        $plain = DumpFile::open($this->file('dump.sql', $sql));
+        // the name says nothing: gzip is told by its first bytes
+        $gzip = DumpFile::open($this->file('dump.bin', gzencode($sql)));
+        $this->assertSame($sql, implode('', array_map(fn (LinePiece $piece) => $piece->text, $this->pieces($plain))));
+        $this->assertEquals($this->pieces($plain), $this->pieces($gzip));
+    }
+
+    public function testPiecesCanBeReadTwice(): void
+    {
+        $dump = DumpFile::open($this->file('dump.sql', "CREATE TABLE t (id int);\nINSERT INTO t VALUES (1);\n"));
+        $this->assertEquals($this->pieces($dump), $this->pieces($dump));
+        $this->assertCount(2, $this->pieces($dump));
+    }
+
+    public function testLinesAreNumbered(): void
+    {
+        $pieces = $this->pieces(DumpFile::open($this->file('dump.sql', "a\nb\nc")));
+        $this->assertEquals([new LinePiece(1, "a\n", true), new LinePiece(2, "b\n", true), new LinePiece(3, 'c', true)], $pieces);
+    }
+
+    public function testAMissingFileIsRefused(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("The file '{$this->dir}/none.sql' does not exist.");
+        DumpFile::open("{$this->dir}/none.sql");
+    }
+
+    public function testATruncatedGzipIsRefused(): void
+    {
+        $gzip = gzencode(str_repeat("INSERT INTO t VALUES ('" . bin2hex(random_bytes(64)) . "');\n", 2000));
+        $path = $this->file('dump.sql.gz', substr($gzip, 0, intdiv(strlen($gzip), 2)));
+        $this->expectException(InvalidDumpException::class);
+        $this->expectExceptionMessage("'{$path}' is not a complete gzip file.");
+        DumpFile::open($path)->verify();
+    }
+
+    public function testADumpWithoutCreateTableIsRefused(): void
+    {
+        $path = $this->file('notes.sql', "-- just notes\nSELECT 1;\n");
+        $this->expectException(InvalidDumpException::class);
+        $this->expectExceptionMessage("'{$path}' holds no CREATE TABLE statement: it is not a database dump.");
+        DumpFile::open($path)->verify();
+    }
+
+    public function testADumpWithoutDatabaseStatementsNamesNone(): void
+    {
+        $this->assertNull(DumpFile::open(self::FIXTURES . '/definers.sql')->verify());
+    }
+
+    public function testOneDatabaseIsNamed(): void
+    {
+        $this->assertSame('osc_fx', DumpFile::open(self::FIXTURES . '/databases.sql')->verify());
+    }
+
+    public function testSeveralDatabasesAreRefused(): void
+    {
+        $path = self::FIXTURES . '/all-databases.sql';
+        $this->expectException(InvalidDumpException::class);
+        $this->expectExceptionMessage(
+            "'{$path}' holds several databases (line 175: CREATE DATABASE /*!32312 IF NOT EXISTS*/ `osc_fx2` /*!40100). "
+            . "db:import loads one database into this instance's own: dump a single database."
+        );
+        DumpFile::open($path)->verify();
+    }
+
+    public function testEveryDatabaseStatementFormIsRead(): void
+    {
+        foreach ([
+            '/*!40000 DROP DATABASE IF EXISTS `osc_fx`*/;',
+            'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `osc_fx` /*!40100 DEFAULT CHARACTER SET utf8mb4 */;',
+            'create schema if not exists osc_fx;',
+            'DROP SCHEMA osc_fx;',
+            'USE `osc_fx`;',
+            'use osc_fx',
+        ] as $statement) {
+            $path = $this->file('dump.sql', "{$statement}\nCREATE TABLE t (id int);\n");
+            $this->assertSame('osc_fx', DumpFile::open($path)->verify(), $statement);
+        }
+    }
+
+    public function testAnInsertMentioningUseIsNoDatabaseStatement(): void
+    {
+        $path = $this->file('dump.sql', "CREATE TABLE v (t text);\nINSERT INTO v VALUES ('a\\nUSE x;');\n(2,'USE y;\\nCREATE DATABASE z;'),\n");
+        $this->assertNull(DumpFile::open($path)->verify());
+    }
+
+    public function testADumpWithoutCommentsIsAccepted(): void
+    {
+        $path = $this->file('dump.sql', "CREATE TABLE `t` (\n  `id` int NOT NULL\n);\nINSERT INTO `t` VALUES (1),(2);\n");
+        $this->assertNull(DumpFile::open($path)->verify());
+    }
+
+    public function testALineLongerThanABlockComesInPieces(): void
+    {
+        $line = 'INSERT INTO t VALUES (' . str_repeat('x', (int) (3.5 * DumpFile::BLOCK)) . ");\n";
+        $pieces = $this->pieces(DumpFile::open($this->file('dump.sql', "CREATE TABLE t (id int);\n{$line}USE `a`;\n")));
+
+        $this->assertCount(6, $pieces);
+        $long = array_slice($pieces, 1, 4);
+        $this->assertSame([true, false, false, false], array_map(fn (LinePiece $piece) => $piece->isLineStart, $long));
+        $this->assertSame([2, 2, 2, 2], array_map(fn (LinePiece $piece) => $piece->line, $long));
+        $this->assertSame($line, implode('', array_map(fn (LinePiece $piece) => $piece->text, $long)));
+        $this->assertEquals(new LinePiece(3, "USE `a`;\n", true), $pieces[5]);
+    }
+
+    public function testAFileIsDisplayedByItsPath(): void
+    {
+        $path = $this->file('dump.sql', 'x');
+        $this->assertSame($path, DumpFile::open($path)->display());
+    }
+}
