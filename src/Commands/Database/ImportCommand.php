@@ -51,7 +51,7 @@ class ImportCommand extends AbstractDatabaseCommand
         if (!$force) {
             throw new RuntimeException("Reading the dump from standard input needs --force: the confirmation can't be asked there.");
         }
-        if (stream_isatty(STDIN)) {
+        if ($this->isInputATerminal()) {
             throw new RuntimeException('No dump on standard input: pipe one in, or give a file.');
         }
         return $this->info('Read standard input', work: fn () => DumpFile::spool(STDIN, sys_get_temp_dir()));
@@ -59,6 +59,10 @@ class ImportCommand extends AbstractDatabaseCommand
 
     private function import(DumpFile $dump, bool $force): void
     {
+        // before the dump is read: without a terminal, checking it would be for nothing
+        if (!$force && !$this->isInputATerminal()) {
+            throw new RuntimeException("db:import replaces the whole database: confirm with --force when it can't ask (no terminal).");
+        }
         $databaseInStatements = $this->info("Check {$dump->display()}", work: fn () => $dump->verify());
 
         $this->confirmReplace($dump, $databaseInStatements, $force);
@@ -76,18 +80,14 @@ class ImportCommand extends AbstractDatabaseCommand
     }
 
     /**
-     * D10: ask on a terminal, unless --force; without a terminal, --force is required.
+     * D10: ask on the terminal, unless --force (import() has refused a run without either).
      *
      * @throws WarningException When the answer is no
-     * @throws RuntimeException When it can't ask and --force is missing
      */
     private function confirmReplace(DumpFile $dump, ?string $databaseInStatements, bool $force): void
     {
         if ($force) {
             return;
-        }
-        if (!stream_isatty(STDIN)) {
-            throw new RuntimeException("db:import replaces the whole database: confirm with --force when it can't ask (no terminal).");
         }
 
         $question = sprintf(
@@ -102,5 +102,11 @@ class ImportCommand extends AbstractDatabaseCommand
         if (!$this->io()->confirm("{$question} Continue?", 'n')) {
             throw new WarningException('Import cancelled.');
         }
+    }
+
+    /** Whether standard input is a terminal: the confirmation can be asked there, and no dump comes from it. */
+    protected function isInputATerminal(): bool
+    {
+        return stream_isatty(STDIN);
     }
 }

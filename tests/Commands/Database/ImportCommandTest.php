@@ -46,9 +46,15 @@ class ImportCommandTest extends TestCase
         return $root;
     }
 
+    /** The command as run without a terminal on standard input, whatever runs the tests. */
     private function command(string $root, string $file): ImportCommand
     {
-        $command = new ImportCommand();
+        $command = new class extends ImportCommand {
+            protected function isInputATerminal(): bool
+            {
+                return false;
+            }
+        };
         $command->onExit(fn () => throw new RuntimeException('help shown'));
         CommandLine::parse($command, ['db:import', '-q', '--base-path', $root, $file]);
         return $command;
@@ -75,6 +81,17 @@ class ImportCommandTest extends TestCase
         $root = $this->omekaDir();
         $file = "{$this->emptyTempDir()}/dump.sql";
         file_put_contents($file, "CREATE TABLE t (id int);\n");
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("db:import replaces the whole database: confirm with --force when it can't ask (no terminal).");
+        $this->command($root, $file)->execute($file);
+    }
+
+    /** Without a terminal and --force, nothing is read: a large dump is not checked for nothing. */
+    public function testTheRefusalComesBeforeReadingTheDump(): void
+    {
+        $root = $this->omekaDir();
+        $file = "{$this->emptyTempDir()}/dump.sql";
+        file_put_contents($file, "not a dump\n");
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage("db:import replaces the whole database: confirm with --force when it can't ask (no terminal).");
         $this->command($root, $file)->execute($file);
