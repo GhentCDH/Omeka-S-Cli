@@ -7,8 +7,9 @@ use OSC\Helper\Config\DatabaseConfig;
 
 /**
  * Replaces a database's contents with a dump: everything in it is dropped (so no table of a module
- * installed after the dump survives), then the dump is loaded through the client, made compatible
- * line by line (DumpCompatibility). The dump must have been checked first (DumpFile::verify()).
+ * installed after the dump survives), then the dump is loaded, made compatible line by line
+ * (DumpCompatibility). The drops are the start of the client's input: a client that can't connect
+ * drops nothing. The dump must have been checked first (DumpFile::verify()).
  */
 final class DatabaseImporter
 {
@@ -27,17 +28,22 @@ final class DatabaseImporter
      */
     public function import(DumpFile $dump, ?string $databaseInStatements): void
     {
-        $dropped = $this->database->dropAll();
+        $drops = $this->database->dropStatements();
+        $blocks = (function () use ($drops, $dump, $databaseInStatements): \Generator {
+            if ($drops->sql !== '') {
+                yield $drops->sql;
+            }
+            yield from (new DumpCompatibility($databaseInStatements))->blocks($dump->pieces());
+        })();
+        $this->reporter->info("Load {$dump->display()}", work: fn () => $this->tools->load($this->config, $blocks));
+
         $this->reporter->info(sprintf(
             "Emptied database '%s': %d table(s), %d view(s), %d routine(s), %d event(s) dropped.",
             $this->database->name(),
-            $dropped['tables'],
-            $dropped['views'],
-            $dropped['routines'],
-            $dropped['events']
+            $drops->tables,
+            $drops->views,
+            $drops->routines,
+            $drops->events
         ));
-
-        $blocks = (new DumpCompatibility($databaseInStatements))->blocks($dump->pieces());
-        $this->reporter->info("Load {$dump->display()}", work: fn () => $this->tools->load($this->config, $blocks));
     }
 }

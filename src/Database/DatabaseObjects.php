@@ -27,10 +27,6 @@ interface DatabaseObjects
     /** Whether it holds events; false when the user may not read them. */
     public function hasEvents(): bool;
 
-    /**
-     * Drop every view, table, routine and event (a table's triggers go with it); the database itself stays.
-     *
-     * @return array{tables: int, views: int, routines: int, events: int} how many of each were dropped
-     */
-    public function dropAll(): array;
+    /** The SQL that drops every view, table, routine and event (a table's triggers go with it); the database stays. */
+    public function dropStatements(): DropStatements;
 }

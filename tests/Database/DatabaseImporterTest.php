@@ -5,6 +5,7 @@ use Ahc\Cli\Output\Writer;
 use OSC\Cli\Reporter;
 use OSC\Database\ClientTools;
 use OSC\Database\DatabaseImporter;
+use OSC\Database\DropStatements;
 use OSC\Database\DumpCompatibility;
 use OSC\Database\DumpFile;
 use OSC\Database\DumpLines;
@@ -19,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(DatabaseImporter::class)]
 #[UsesClass(ClientTools::class)]
 #[UsesClass(DumpCompatibility::class)]
+#[UsesClass(DropStatements::class)]
 #[UsesClass(DumpFile::class)]
 #[UsesClass(DumpLines::class)]
 #[UsesClass(LinePiece::class)]
@@ -68,40 +70,42 @@ class DatabaseImporterTest extends TestCase
         return $runs[0]['input'];
     }
 
-    public function testTheDatabaseIsEmptiedBeforeTheLoad(): void
+    public function testTheDropsAreTheClientsFirstInput(): void
     {
         $database = new FakeDatabase(['item', 'osc_leftover'], ['osc_view']);
-        [, $messages] = $this->import(self::SANDBOX . "CREATE TABLE t (id int);\n", null, $database);
+        [$runner, $messages] = $this->import(self::SANDBOX . "CREATE TABLE t (id int);\n", null, $database);
 
-        $this->assertSame(1, $database->dropAllCalls);
-        $this->assertSame([], $database->tables());
+        $input = $this->clientInput($runner);
+        $this->assertStringStartsWith($database->dropStatements()->sql, $input);
+        $this->assertStringEndsWith(self::SANDBOX . "CREATE TABLE t (id int);\n", $input);
         $this->assertStringContainsString("Emptied database 'omeka': 2 table(s), 1 view(s), 0 routine(s), 0 event(s) dropped.", $messages);
-        $this->assertLessThan(strpos($messages, 'Load '), strpos($messages, 'Emptied database'));
+        $this->assertGreaterThan(strpos($messages, 'Load '), strpos($messages, 'Emptied database'));
     }
 
-    public function testTheDropHappensBeforeTheClientRuns(): void
+    public function testAClientThatFailsReportsNothingDropped(): void
     {
-        $database = new FakeDatabase();
-        $runner = (new FakeProcessRunner())->answer(function (array $argv) use ($database) {
-            if ($argv[0] === self::CLIENT && $argv[1] !== '--help') {
-                $this->assertSame(1, $database->dropAllCalls, 'The client runs after the drop.');
-            }
-            return false;
-        });
+        $runner = (new FakeProcessRunner())->answer(fn (array $argv) => $argv[0] === self::CLIENT && $argv[1] !== '--help', '', 1, "Can't connect");
         file_put_contents("{$this->dir}/dump.sql", "CREATE TABLE t (id int);\n");
-        (new DatabaseImporter(
-            $database,
+        $messages = "{$this->dir}/messages";
+        $importer = new DatabaseImporter(
+            new FakeDatabase(),
             new ClientTools('/usr/bin/mariadb-dump', self::CLIENT, $runner),
             DatabaseConfig::fromValues('omeka', 'omeka', 'secret', 'db'),
-            new Reporter(new Writer("{$this->dir}/messages"), fn (): int => Reporter::DETAIL)
-        ))->import(DumpFile::open("{$this->dir}/dump.sql"), null);
-        $this->assertNotEmpty($runner->toolRuns());
+            new Reporter(new Writer($messages), fn (): int => Reporter::DETAIL)
+        );
+        try {
+            $importer->import(DumpFile::open("{$this->dir}/dump.sql"), null);
+            $this->fail('A failing client must throw.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString("Can't connect", $e->getMessage());
+        }
+        $this->assertStringNotContainsString('Emptied', (string) file_get_contents($messages));
     }
 
     public function testTheClientGetsTheSandboxLine(): void
     {
         [$runner] = $this->import(self::SANDBOX . "CREATE TABLE t (id int);\nINSERT INTO t VALUES (1);\n", null, new FakeDatabase());
-        $this->assertSame(self::SANDBOX . "CREATE TABLE t (id int);\nINSERT INTO t VALUES (1);\n", $this->clientInput($runner));
+        $this->assertStringEndsWith(self::SANDBOX . "CREATE TABLE t (id int);\nINSERT INTO t VALUES (1);\n", $this->clientInput($runner));
         $this->assertContains('--sandbox', $runner->toolRuns()[0]);
     }
 
@@ -109,6 +113,7 @@ class DatabaseImporterTest extends TestCase
     {
         $sql = self::SANDBOX . "CREATE DATABASE /*!32312 IF NOT EXISTS*/ `osc_probe`;\nUSE `osc_probe`;\nCREATE TABLE t (id int);\n";
         [$runner] = $this->import($sql, 'osc_probe', new FakeDatabase());
-        $this->assertSame(self::SANDBOX . "CREATE TABLE t (id int);\n", $this->clientInput($runner));
+        $this->assertStringEndsWith(self::SANDBOX . "CREATE TABLE t (id int);\n", $this->clientInput($runner));
+        $this->assertStringNotContainsString('USE ', $this->clientInput($runner));
     }
 }

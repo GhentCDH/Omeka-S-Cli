@@ -57,35 +57,9 @@ final class PdoDatabase implements DatabaseObjects
         return $this->events() !== [];
     }
 
-    public function dropAll(): array
+    public function dropStatements(): DropStatements
     {
-        $views = $this->views();
-        foreach ($views as $view) {
-            $this->pdo->exec('DROP VIEW IF EXISTS ' . self::quote($view));
-        }
-
-        $tables = $this->tables();
-        $foreignKeyChecks = $this->pdo->query('SELECT @@SESSION.foreign_key_checks')->fetchColumn();
-        $this->pdo->exec('SET SESSION foreign_key_checks = 0');
-        try {
-            foreach ($tables as $table) {
-                $this->pdo->exec('DROP TABLE IF EXISTS ' . self::quote($table));
-            }
-        } finally {
-            $this->pdo->exec('SET SESSION foreign_key_checks = ' . (int) $foreignKeyChecks);
-        }
-
-        $routines = $this->routines();
-        foreach ($routines as ['name' => $routine, 'type' => $type]) {
-            $this->pdo->exec("DROP {$type} IF EXISTS " . self::quote($routine));
-        }
-
-        $events = $this->events();
-        foreach ($events as $event) {
-            $this->pdo->exec('DROP EVENT IF EXISTS ' . self::quote($event));
-        }
-
-        return ['tables' => count($tables), 'views' => count($views), 'routines' => count($routines), 'events' => count($events)];
+        return DropStatements::fromObjects($this->tables(), $this->views(), $this->routines(), $this->events());
     }
 
     /** @return list<array{name: string, type: 'PROCEDURE'|'FUNCTION'}> */
@@ -116,10 +90,5 @@ final class PdoDatabase implements DatabaseObjects
         $statement = $this->pdo->prepare($sql);
         $statement->execute([$this->name]);
         return $statement->fetchAll(PDO::FETCH_COLUMN);
-    }
-
-    private static function quote(string $identifier): string
-    {
-        return '`' . str_replace('`', '``', $identifier) . '`';
     }
 }

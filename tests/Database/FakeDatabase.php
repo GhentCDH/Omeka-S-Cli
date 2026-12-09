@@ -2,14 +2,13 @@
 namespace Tests\Database;
 
 use OSC\Database\DatabaseObjects;
+use OSC\Database\DropStatements;
 
 /**
- * A database with fixed objects. dropAll() empties it and counts.
+ * A database with fixed objects.
  */
 final class FakeDatabase implements DatabaseObjects
 {
-    public int $dropAllCalls = 0;
-
     /**
      * @param string[] $tables
      * @param string[] $views
@@ -17,9 +16,9 @@ final class FakeDatabase implements DatabaseObjects
     public function __construct(
         private array $tables = ['item', 'resource', 'session'],
         private array $views = [],
-        private bool $hasTriggers = false,
-        private bool $hasRoutines = false,
-        private bool $hasEvents = false,
+        private readonly bool $hasTriggers = false,
+        private readonly bool $hasRoutines = false,
+        private readonly bool $hasEvents = false,
         private readonly string $name = 'omeka',
         private readonly string $serverVersion = '11.4.5-MariaDB'
     ) {
@@ -62,17 +61,9 @@ final class FakeDatabase implements DatabaseObjects
         return $this->hasEvents;
     }
 
-    public function dropAll(): array
+    public function dropStatements(): DropStatements
     {
-        $this->dropAllCalls++;
-        $dropped = [
-            'tables' => count($this->tables),
-            'views' => count($this->views),
-            'routines' => $this->hasRoutines ? 1 : 0,
-            'events' => $this->hasEvents ? 1 : 0,
-        ];
-        $this->tables = $this->views = [];
-        $this->hasTriggers = $this->hasRoutines = $this->hasEvents = false;
-        return $dropped;
+        $routines = $this->hasRoutines ? [['name' => 'osc_p', 'type' => 'PROCEDURE']] : [];
+        return DropStatements::fromObjects($this->tables, $this->views, $routines, $this->hasEvents ? ['osc_e'] : []);
     }
 }
