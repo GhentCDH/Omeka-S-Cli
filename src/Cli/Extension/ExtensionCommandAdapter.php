@@ -3,6 +3,7 @@
 namespace OSC\Cli\Extension;
 
 use Ahc\Cli\Exception as AdhocoreException;
+use OSC\Cli\HelpWriter;
 use OSC\Cli\PlainOption;
 use OSC\Commands\AbstractCommand;
 use OSC\Extension\Command;
@@ -22,6 +23,9 @@ use OSC\Extension\Command;
  *   while the value isn't a bool or null, so a filter returning one would leave the value behind.
  *   execute() applies them: the filter to a given value, the default when the option is left out.
  * - An option takes one value: '<n...>' is refused (only an argument can repeat).
+ * - An argument with a filter reaches adhocore without its default too (adhocore puts the default in the
+ *   value, and the filter could not tell it from a given one; it has no filter for arguments). execute()
+ *   applies the filter to a given value (to each value of a repeating argument), or the default.
  */
 class ExtensionCommandAdapter extends AbstractCommand
 {
@@ -30,6 +34,9 @@ class ExtensionCommandAdapter extends AbstractCommand
 
     /** @var array<string, array{flag: string, needsValue: bool, filter: ?callable, default: mixed}> name => value option */
     private array $valueOptions = [];
+
+    /** @var array<string, array{filter: callable, default: mixed}> name => an argument that has a filter */
+    private array $argumentFilters = [];
 
     /**
      * @throws DefinitionRefused With the reason the definition can't be replayed
@@ -52,7 +59,7 @@ class ExtensionCommandAdapter extends AbstractCommand
 
         foreach ($definition->declaredParameters() as $parameter) {
             if ($parameter['kind'] === 'argument') {
-                $this->replayArgument($parameter['spec'], $parameter['description'], $parameter['default']);
+                $this->replayArgument($parameter['spec'], $parameter['description'], $parameter['filter'], $parameter['default']);
             } else {
                 $this->replayOption($parameter['spec'], $parameter['description'], $parameter['filter'], $parameter['default']);
             }
@@ -68,6 +75,9 @@ class ExtensionCommandAdapter extends AbstractCommand
         $values = $this->values();
         foreach ($this->valueOptions as $name => $option) {
             $values[$name] = $this->valueOf($option, $values[$name] ?? null);
+        }
+        foreach ($this->argumentFilters as $name => $argument) {
+            $values[$name] = $this->argumentValueOf($argument, $values[$name] ?? null);
         }
         $own = [];
         foreach ($this->declaredNames as $name) {
@@ -102,14 +112,34 @@ class ExtensionCommandAdapter extends AbstractCommand
         return $option['filter'] ? ($option['filter'])($parsed) : $parsed;
     }
 
-    private function replayArgument(string $raw, string $description, mixed $default): void
+    /**
+     * @param array{filter: callable, default: mixed} $argument
+     * @param string|string[]|null $parsed adhocore's value: null (or [] when it repeats) left out, else what was given
+     */
+    private function argumentValueOf(array $argument, mixed $parsed): mixed
+    {
+        if ($parsed === null || $parsed === []) {
+            return $argument['default'] ?? $parsed;
+        }
+        $filter = $argument['filter'];
+        return is_array($parsed) ? array_map($filter, $parsed) : $filter($parsed);
+    }
+
+    private function replayArgument(string $raw, string $description, ?callable $filter, mixed $default): void
     {
         try {
-            $this->argument($raw, $description, $default);
+            $filter === null
+                ? $this->argument($raw, $description, $default)
+                // without its default (see the class comment); help still shows it
+                : $this->argument($raw, HelpWriter::withDefault($description, $default));
         } catch (AdhocoreException $e) {
             throw new DefinitionRefused($e->getMessage(), 0, $e);
         }
-        $this->declaredNames[] = array_key_last($this->allArguments());
+        $name = array_key_last($this->allArguments());
+        $this->declaredNames[] = $name;
+        if ($filter !== null) {
+            $this->argumentFilters[$name] = ['filter' => $filter, 'default' => $default];
+        }
     }
 
     private function replayOption(string $raw, string $description, ?callable $filter, mixed $default): void

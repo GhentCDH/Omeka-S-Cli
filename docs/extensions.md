@@ -41,7 +41,7 @@ List the command classes under `omeka_s_cli` in the module's `config/module.conf
 
 omeka-s-cli reads this from the active modules only. The optional `api` is a Composer version
 constraint on the extension package: when the omeka-s-cli in use provides a version outside it, the
-module's commands are left out with a warning. As in Composer, `^0.1` allows 0.1.x but not 0.2. The web
+module's commands are left out with a warning. As in Composer, `^0.2` allows 0.2.x but not 0.3. The web
 interface never loads the command classes.
 
 ## Run it

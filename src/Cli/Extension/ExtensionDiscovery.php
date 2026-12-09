@@ -14,7 +14,7 @@ use OSC\Extension\Command;
  *
  * A module declares them in its own config (its module.config.php), read per module so each module's
  * api constraint applies to its own commands only:
- *     'omeka_s_cli' => ['api' => '^0.1', 'commands' => [\MyModule\Cli\ListCommand::class]]
+ *     'omeka_s_cli' => ['api' => '^0.2', 'commands' => [\MyModule\Cli\ListCommand::class]]
  *
  * A command is left out when its class can't be loaded or created, its definition is refused, its name
  * fails assertExtensionName() (an earlier module took it, among others), or it declares a global option's

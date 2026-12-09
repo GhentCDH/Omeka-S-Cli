@@ -26,7 +26,7 @@
         "composer/semver": "^3.4",
         "fakerphp/faker": "^1.23",
         "league/uri": "^7.8",
-        "omeka-s-contrib/omeka-s-cli-extension": "^0.1.1",
+        "omeka-s-contrib/omeka-s-cli-extension": "^0.2",
         "opis/json-schema": "^2.4",
         "otar/jsonc": "^2.0"
     },
