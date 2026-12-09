@@ -29,7 +29,7 @@ omeka-s-cli db:import --force ~/backups/omeka-"$(date +%F)".sql.gz
 test "$(items "$DB_NAME")" = "$ITEMS"
 
 # "the new server": a second instance on the same code, with a database of another name
-NEW_DIR=/var/www/omeka-s-new
+NEW_DIR=~/omeka-s-new
 NEW_DB="${DB_NAME}_new"
 mysql -u root -p"$DB_ROOT_PASSWORD" -h "$DB_HOST" -e "DROP DATABASE IF EXISTS \`$NEW_DB\`; CREATE DATABASE \`$NEW_DB\`;
     GRANT ALL ON \`$NEW_DB\`.* TO '$DB_USER'@'%';"
@@ -47,7 +47,7 @@ omeka-s-cli --base-path "$NEW_DIR" config:create-db-ini --host "$DB_HOST" --dbna
 # on the old server
 omeka-s-cli db:export ~/omeka-transfer.sql.gz
 # on the new server, once the file is there
-cd /var/www/omeka-s-new
+cd ~/omeka-s-new
 omeka-s-cli db:import --force ~/omeka-transfer.sql.gz
 # --8<-- [end:copy]
 test "$(items "$NEW_DB")" = "$ITEMS"
@@ -55,7 +55,7 @@ cd "$OLDPWD"
 
 mysql -u root -p"$DB_ROOT_PASSWORD" -h "$DB_HOST" "$NEW_DB" -e 'CREATE TABLE osc_marker (id int)'
 # --8<-- [start:copy-pipe]
-omeka-s-cli db:export - | omeka-s-cli --base-path /var/www/omeka-s-new db:import - --force
+omeka-s-cli db:export - | omeka-s-cli --base-path ~/omeka-s-new db:import - --force
 # --8<-- [end:copy-pipe]
 test "$(items "$NEW_DB")" = "$ITEMS"
 test "$(mysql -u root -p"$DB_ROOT_PASSWORD" -h "$DB_HOST" -N "$NEW_DB" -e "SHOW TABLES LIKE 'osc_marker'")" = ""
