@@ -1228,6 +1228,36 @@ assert_fail            "config:export with an invalid --scope fails" $CLI config
 
 run                    "clean up config test dir"                  rm -rf "$CFG"
 
+# ── database ─────────────────────────────────────────────────────────────────
+
+section "Database"
+
+DB_DIR=/tmp/osc-db-tests
+ROOT_SQL="mysql -u root -proot -h db -N"
+run "clean the dump dir"                                            bash -c "rm -rf $DB_DIR && mkdir $DB_DIR"
+run "add a job row and a session row"                               bash -c "$ROOT_SQL omeka -e \"INSERT INTO job (class, started) VALUES ('OscIntegrationJob', NOW()); REPLACE INTO session (id, data, modified) VALUES ('osc-integration', 'x', 0)\""
+
+# export
+assert_success         "db:export writes a dump file"               $CLI db:export "$DB_DIR/a.sql"
+assert_output_is       "the dump file is private (600)"             "600"  stat -c %a "$DB_DIR/a.sql"
+assert_fail            "the dump names no database"                 grep -qE '^(USE |CREATE DATABASE)' "$DB_DIR/a.sql"
+assert_success         "the dump has the job rows"                  grep -q 'INSERT INTO `job`' "$DB_DIR/a.sql"
+assert_fail            "the dump leaves out the session rows"       grep -q 'INSERT INTO `session`' "$DB_DIR/a.sql"
+assert_success         "a .gz name gives a gzip dump"               bash -c "$CLI db:export $DB_DIR/a.sql.gz && gzip -t $DB_DIR/a.sql.gz"
+assert_output_contains "db:export - writes the dump to stdout"      "dump"  bash -c "$CLI db:export - 2>/dev/null | head -n 3"
+assert_output_contains "a second export to the same file is refused" "already exists"  $CLI db:export "$DB_DIR/a.sql"
+assert_success         "--force overwrites it"                      $CLI db:export "$DB_DIR/a.sql" --force
+assert_output_contains "a file inside the Omeka S folder is refused" "inside the Omeka S folder" \
+    bash -c "cd /var/www/omeka-s && $CLI db:export ./x.sql"
+assert_fail            "and nothing was written there"              test -e /var/www/omeka-s/x.sql
+assert_output_contains "--exclude-data with an unknown table is refused" "Unknown table(s) in --exclude-data: nope"  $CLI db:export "$DB_DIR/b.sql" --exclude-data nope
+assert_fail            "and left no file"                           test -e "$DB_DIR/b.sql"
+assert_success         "--exclude-data job leaves out the job rows" \
+    bash -c "$CLI db:export $DB_DIR/c.sql --exclude-data job && grep -q 'CREATE TABLE \`job\`' $DB_DIR/c.sql && ! grep -q 'INSERT INTO \`job\`' $DB_DIR/c.sql"
+
+run "remove the test rows"                                          bash -c "$ROOT_SQL omeka -e \"DELETE FROM job WHERE class = 'OscIntegrationJob'; DELETE FROM session WHERE id = 'osc-integration'\""
+run "clean up the dump dir"                                         rm -rf "$DB_DIR"
+
 # ── dummy data ───────────────────────────────────────────────────────────────
 
 section "Dummy data"
