@@ -26,7 +26,7 @@ class ClientToolsTest extends TestCase
 
     private function defaultsFilePath(array $argv): string
     {
-        return substr($argv[1], strlen('--defaults-extra-file='));
+        return substr($argv[1], strlen('--defaults-file='));
     }
 
     public function testDumpPassesTheDefaultsFileFirstAndRemovesIt(): void
@@ -40,11 +40,24 @@ class ClientToolsTest extends TestCase
 
         $run = $runner->runs[0];
         $this->assertSame(self::DUMP, $run['argv'][0]);
-        $this->assertStringStartsWith('--defaults-extra-file=', $run['argv'][1]);
+        $this->assertStringStartsWith('--defaults-file=', $run['argv'][1]);
         $this->assertSame(['--single-transaction', 'omeka'], array_slice($run['argv'], 2));
         $this->assertStringContainsString('password="secret"', $run['defaultsFile']);
         $this->assertFileDoesNotExist($this->defaultsFilePath($run['argv']));
         $this->assertSame("-- dump\n", $output);
+    }
+
+    /** --defaults-extra-file would be read before ~/.my.cnf, whose values would then win. */
+    public function testTheDefaultsFileIsTheOnlyOptionFile(): void
+    {
+        $runner = new FakeProcessRunner();
+        $tools = new ClientTools(self::DUMP, self::CLIENT, $runner);
+        $tools->dump($this->config(), [], fn () => null);
+        $tools->load($this->config(), []);
+        foreach ($runner->toolRuns() as $argv) {
+            $this->assertStringStartsWith('--defaults-file=', $argv[1]);
+            $this->assertSame([], preg_grep('/^--defaults-extra-file=/', $argv));
+        }
     }
 
     public function testAFailingToolIsAnError(): void

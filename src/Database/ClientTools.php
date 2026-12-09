@@ -11,7 +11,8 @@ use RuntimeException;
  * credentials of a database.
  *
  * The credentials go to the tools in a temporary defaults file, never on the command line, where the
- * process list would show the password. What a tool supports is read from its --help, not guessed from
+ * process list would show the password. It is the only option file they read (--defaults-file), so
+ * database.ini decides where they connect, not the user's ~/.my.cnf. What a tool supports is read from its --help, not guessed from
  * its name: on Debian, 'mysql' may be MariaDB's client.
  */
 final class ClientTools
@@ -114,8 +115,9 @@ final class ClientTools
     {
         $defaultsFile = $config->writeDefaultsFile();
         try {
-            // the defaults file must be the first argument
-            $result = $this->runner->run([$tool, "--defaults-extra-file={$defaultsFile}", ...$arguments], $onOutput, $input);
+            // the only option file read, and the first argument: with --defaults-extra-file the client would
+            // read ~/.my.cnf after it, and a host or user there would win over database.ini
+            $result = $this->runner->run([$tool, "--defaults-file={$defaultsFile}", ...$arguments], $onOutput, $input);
         } finally {
             if (is_file($defaultsFile)) {
                 unlink($defaultsFile);

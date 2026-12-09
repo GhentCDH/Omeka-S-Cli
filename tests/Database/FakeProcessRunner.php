@@ -41,7 +41,7 @@ final class FakeProcessRunner implements ProcessRunner
     public function run(array $argv, ?\Closure $onOutput = null, ?iterable $input = null): ProcessResult
     {
         $defaultsFile = null;
-        $option = '--defaults-extra-file=';
+        $option = '--defaults-file=';
         if (isset($argv[1]) && str_starts_with($argv[1], $option)) {
             $path = substr($argv[1], strlen($option));
             $defaultsFile = is_file($path) ? file_get_contents($path) : null;

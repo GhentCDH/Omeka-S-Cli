@@ -205,7 +205,7 @@ class DatabaseConfig
      * Passing the password with --password would expose it in the process list (ps, /proc), so it
      * is handed over in a file that only the current user can read. The caller is responsible for
      * deleting it, and must pass it as the *first* argument of the mysql client:
-     * --defaults-extra-file=<path>.
+     * --defaults-file=<path> (the only option file read, so ~/.my.cnf can't override it).
      */
     public function writeDefaultsFile(): string
     {
