@@ -17,6 +17,9 @@ final class DumpFile
 
     private const GZIP_MAGIC = "\x1f\x8b";
 
+    /** The gzip input inflated at a time (at most about 8 MiB of output, zlib's ratio is under 1:1032). */
+    private const SLICE = 8192;
+
     /** The most of a statement a message quotes. */
     private const QUOTE_LENGTH = 60;
 
@@ -166,7 +169,7 @@ final class DumpFile
     }
 
     /**
-     * The decompressed content, in blocks of about BLOCK bytes.
+     * The content, decompressed: plain in blocks of BLOCK bytes, gzip in the output of SLICE bytes of input.
      *
      * @return \Generator<string>
      */
@@ -174,28 +177,89 @@ final class DumpFile
     {
         $handle = self::openHandle($this->path);
         try {
-            $inflate = $this->isGzip ? inflate_init(ZLIB_ENCODING_GZIP) : null;
-            while (!feof($handle)) {
-                $data = fread($handle, self::BLOCK);
-                if ($data === false) {
-                    throw new RuntimeException("Could not read '{$this->display()}'.");
-                }
-                if ($inflate !== null) {
-                    $data = @inflate_add($inflate, $data, ZLIB_SYNC_FLUSH);
-                    if ($data === false) {
-                        throw $this->incompleteGzip();
+            if (!$this->isGzip) {
+                while (!feof($handle)) {
+                    $block = $this->readBlock($handle);
+                    if ($block !== '') {
+                        yield $block;
                     }
                 }
-                if ($data !== '') {
-                    yield $data;
-                }
+                return;
             }
-            if ($inflate !== null && inflate_get_status($inflate) !== ZLIB_STREAM_END) {
-                throw $this->incompleteGzip();
-            }
+            yield from $this->inflated($handle);
         } finally {
             fclose($handle);
         }
+    }
+
+    /**
+     * Every gzip member of the file, decompressed (gzip >> file, or files joined with cat, hold several),
+     * SLICE bytes of input at a time: whatever the compression ratio, one call yields a few MiB at most.
+     *
+     * @param resource $handle
+     *
+     * @return \Generator<string>
+     *
+     * @throws InvalidDumpException When a member is cut short, or the file goes on with something that is not one
+     */
+    private function inflated($handle): \Generator
+    {
+        $input = '';
+        $offset = 0;
+        $inflate = null;
+        $readBefore = 0;
+        while (true) {
+            if (strlen($input) - $offset < self::SLICE && !feof($handle)) {
+                $input = substr($input, $offset) . $this->readBlock($handle);
+                $offset = 0;
+                continue;
+            }
+            if ($offset >= strlen($input)) {
+                break;
+            }
+            if ($inflate === null) {
+                // the start of a member, or what follows the last one
+                if (substr($input, $offset, 2) !== self::GZIP_MAGIC) {
+                    throw $this->incompleteGzip();
+                }
+                $inflate = inflate_init(ZLIB_ENCODING_GZIP);
+                $readBefore = 0;
+            }
+
+            $output = @inflate_add($inflate, substr($input, $offset, self::SLICE), ZLIB_SYNC_FLUSH);
+            if ($output === false) {
+                throw $this->incompleteGzip();
+            }
+            // inflate_get_read_len() counts from the member's start; at a member's end, less than the slice is read
+            $readNow = inflate_get_read_len($inflate);
+            $read = $readNow - $readBefore;
+            $readBefore = $readNow;
+            $offset += $read;
+            if ($output !== '') {
+                yield $output;
+            }
+
+            if (inflate_get_status($inflate) === ZLIB_STREAM_END) {
+                $inflate = null;
+            } elseif ($read === 0) {
+                throw $this->incompleteGzip();
+            }
+        }
+        if ($inflate !== null) {
+            throw $this->incompleteGzip();
+        }
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private function readBlock($handle): string
+    {
+        $block = fread($handle, self::BLOCK);
+        if ($block === false) {
+            throw new RuntimeException("Could not read '{$this->display()}'.");
+        }
+        return $block;
     }
 
     private function incompleteGzip(): InvalidDumpException

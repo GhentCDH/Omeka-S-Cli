@@ -56,6 +56,66 @@ class DumpFileTest extends TestCase
         $this->assertEquals($this->pieces($plain), $this->pieces($gzip));
     }
 
+    private function text(DumpFile $dump): string
+    {
+        return implode('', array_map(fn (LinePiece $piece) => $piece->text, $this->pieces($dump)));
+    }
+
+    /** gzip >> file, or files joined with cat: gzip and zcat read every member. */
+    public function testEveryGzipMemberIsRead(): void
+    {
+        $a = "CREATE TABLE a (id int);\n";
+        $b = "CREATE TABLE b (id int);\n";
+        $this->assertSame($a . $b, $this->text(DumpFile::open($this->file('dump.sql.gz', gzencode($a) . gzencode($b)))));
+    }
+
+    public function testAMemberBoundaryInsideARead(): void
+    {
+        // a first member larger than a read, so the second starts in the middle of one
+        $a = 'INSERT INTO t VALUES (\'' . bin2hex(random_bytes(1200000)) . "');\n";
+        $b = "CREATE TABLE b (id int);\n";
+        $this->assertGreaterThan(DumpFile::BLOCK, strlen(gzencode($a)));
+        $this->assertSame($a . $b, $this->text(DumpFile::open($this->file('dump.sql.gz', gzencode($a) . gzencode($b)))));
+    }
+
+    public function testTrailingGarbageIsRefused(): void
+    {
+        $path = $this->file('dump.sql.gz', gzencode("CREATE TABLE a (id int);\n") . 'garbage');
+        $this->expectException(InvalidDumpException::class);
+        $this->expectExceptionMessage("'{$path}' is not a complete gzip file.");
+        DumpFile::open($path)->verify();
+    }
+
+    public function testATruncatedSecondMemberIsRefused(): void
+    {
+        $second = gzencode(str_repeat("INSERT INTO t VALUES (1);\n", 1000));
+        $path = $this->file('dump.sql.gz', gzencode("CREATE TABLE a (id int);\n") . substr($second, 0, 20));
+        $this->expectException(InvalidDumpException::class);
+        DumpFile::open($path)->verify();
+    }
+
+    /** A value that compresses very well must not be inflated in one piece. */
+    public function testAHighlyCompressedLineStaysInPieces(): void
+    {
+        $deflate = deflate_init(ZLIB_ENCODING_GZIP);
+        $gzip = deflate_add($deflate, "CREATE TABLE t (v longtext);\nINSERT INTO t VALUES ('", ZLIB_NO_FLUSH);
+        for ($i = 0; $i < 64; $i++) {
+            $gzip .= deflate_add($deflate, str_repeat('x', 1048576), ZLIB_NO_FLUSH);
+        }
+        $gzip .= deflate_add($deflate, "');\n", ZLIB_FINISH);
+        $dump = DumpFile::open($this->file('dump.sql.gz', $gzip));
+        unset($gzip);
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        $bytes = 0;
+        foreach ($dump->pieces() as $piece) {
+            $bytes += strlen($piece->text);
+        }
+        $this->assertSame(64 * 1048576 + 56, $bytes);
+        $this->assertLessThan(24 * 1048576, memory_get_peak_usage() - $base);
+    }
+
     public function testPiecesCanBeReadTwice(): void
     {
         $dump = DumpFile::open($this->file('dump.sql', "CREATE TABLE t (id int);\nINSERT INTO t VALUES (1);\n"));
