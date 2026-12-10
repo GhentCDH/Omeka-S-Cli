@@ -72,7 +72,8 @@ class ImportCommand extends AbstractDatabaseCommand
             ->import($dump, $databaseInStatements);
 
         $check = new RestoredInstanceCheck(new InstalledAddons($this->getOmekaPath()), $this->omekaContext()->version());
-        foreach ($check->findings(OmekaRecords::read($this->connection())) as $finding) {
+        // a new connection: the one opened before the load may have been closed during it (wait_timeout)
+        foreach ($check->findings(OmekaRecords::read($this->databaseConfig()->connect())) as $finding) {
             $this->warning($finding);
         }
 

@@ -1342,6 +1342,17 @@ assert_fail            "and no client running"                      pgrep -f -- 
 assert_output_is       "kill while reading standard input exits with 143" "143"  bash -c "(cat $DB_DIR/slow.sql; sleep 5) | TMPDIR=$DB_DIR/tmp $CLI --base-path $T db:import - --force >/dev/null 2>&1 & pid=\$!; sleep 2; kill -TERM \$pid; wait \$pid; echo \$?"
 assert_output_is       "and leaves no copy of standard input"       ""  ls -A "$DB_DIR/tmp"
 
+# the check after the load opens its own connection: the import's first one may be closed by then (wait_timeout)
+if [[ $SECTION_SKIP -eq 0 ]]; then
+    cat > "$DB_DIR/close-idle.sh" <<'SH'
+# close the idle connections to omeka_dbtarget, as the server does after wait_timeout
+mysql -u root -proot -h db -N -e "SELECT ID FROM information_schema.PROCESSLIST WHERE DB = 'omeka_dbtarget' AND COMMAND = 'Sleep'" \
+    | xargs -r -I{} mysql -u root -proot -h db -e 'KILL CONNECTION {}'
+SH
+fi
+assert_success         "an import whose first connection closed during the load succeeds" \
+    bash -c "$CLI --base-path $T db:import --force $DB_DIR/slow.sql & pid=\$!; sleep 3; bash $DB_DIR/close-idle.sh; wait \$pid"
+
 # clean up: omeka as it was before the section
 run "restore omeka from the first export"                           $CLI db:import --force "$DB_DIR/a.sql.gz"
 run "remove the item whose title looks like SQL"                    bash -c "$CLI item:delete \$($CLI item:list -p dcterms:identifier=osc-db-sql-title --json | jq '.[0].id')"
