@@ -1280,6 +1280,14 @@ assert_output_contains "without a terminal db:import needs --force" "confirm wit
 assert_success         "db:export - | db:import - --force"          bash -c "set -o pipefail; $CLI db:export - | $CLI db:import - --force"
 assert_output_is       "the items are still the same"               "$ITEMS_BEFORE"  $ROOT_SQL omeka -e "$ITEM_COUNT"
 assert_output_contains "db:import - without --force is refused"     "needs --force"  bash -c "echo x | $CLI db:import -"
+assert_success         "db:export --gzip - | db:import - --force"   bash -c "set -o pipefail; $CLI db:export --gzip - | $CLI db:import - --force"
+assert_output_contains "a --gzip pipe cut short is refused"         "not a complete gzip file"  bash -c "$CLI db:export --gzip - 2>/dev/null | head -c 3000 | $CLI db:import - --force"
+assert_output_contains "db:export - to a full disk fails"           "Could not write the dump"  bash -c "$CLI db:export - > /dev/full"
+run "append a second gzip member that adds a table"                 bash -c "cp $DB_DIR/a.sql.gz $DB_DIR/members.sql.gz && echo 'CREATE TABLE osc_member2 (id int);' | gzip >> $DB_DIR/members.sql.gz"
+assert_success         "db:import --force a two-member gzip"        $CLI db:import --force "$DB_DIR/members.sql.gz"
+assert_output_is       "the second member was read"                 "1"  $ROOT_SQL omeka -e "$TABLE_EXISTS 'osc_member2'"
+run "write a ~/.my.cnf that points at another server"               bash -c "mkdir -p $DB_DIR/home && printf '[client]\nhost=nowhere.invalid\nuser=nobody\npassword=wrong\n' > $DB_DIR/home/.my.cnf"
+assert_success         "a ~/.my.cnf does not override database.ini" bash -c "HOME=$DB_DIR/home $CLI db:export $DB_DIR/mycnf.sql && HOME=$DB_DIR/home $CLI db:import --force $DB_DIR/mycnf.sql"
 
 # import: another database name (dev to production), a second instance on the same code
 T=/tmp/osc-db-target
