@@ -8,9 +8,11 @@ use RuntimeException;
 /**
  * Where an export writes its dump: a file, or a stream (standard output).
  *
- * A file is written as '<path>.part', readable by its owner only (a dump holds password hashes and API
- * keys), and only renamed to its name by commit(): a failed export never leaves a file that looks like
- * a backup, and an existing file stays until the new dump is complete.
+ * A file is written as '<path>.part-<random>', readable by its owner only from its creation (a dump holds
+ * password hashes and API keys), and only renamed to its name by commit(): a failed export never leaves a
+ * file that looks like a backup, and an existing file stays until the new dump is complete. The part file
+ * is a new file of a name nobody can know in advance, so a symlink planted in the folder can't make the
+ * export write elsewhere, and two exports to the same file don't share it.
  *
  * Gzipped (a file name ending in '.gz', or asked for), the gzip stream is finished by commit() only: a
  * stream cut short by a failed export has no end, and db:import refuses it. That is how a reader of
@@ -27,6 +29,7 @@ final class DumpTarget
      */
     private function __construct(
         private readonly ?string $path,
+        private readonly ?string $partPath,
         private mixed $handle,
         private readonly ?DeflateContext $deflate
     ) {
@@ -51,16 +54,20 @@ final class DumpTarget
             throw new RuntimeException("The file '{$path}' already exists. Use --force to overwrite it.");
         }
 
-        $part = "{$path}.part";
-        $handle = @fopen($part, 'wb');
-        if ($handle === false) {
-            throw new RuntimeException("Could not write '{$part}'.");
+        $part = "{$path}.part-" . bin2hex(random_bytes(4));
+        // 'x': a new file only, never an existing file or symlink; the umask makes it private from its creation
+        $umask = umask(0077);
+        try {
+            $handle = @fopen($part, 'xb');
+        } finally {
+            umask($umask);
         }
-        // before the first byte: the dump holds secrets
-        chmod($part, 0600);
+        if ($handle === false) {
+            throw new RuntimeException("Could not create '{$part}'.");
+        }
 
         $gzip = $gzip || str_ends_with(strtolower($path), '.gz');
-        return new self($path, $handle, $gzip ? deflate_init(ZLIB_ENCODING_GZIP) : null);
+        return new self($path, $part, $handle, $gzip ? deflate_init(ZLIB_ENCODING_GZIP) : null);
     }
 
     /**
@@ -69,7 +76,7 @@ final class DumpTarget
      */
     public static function toStream($stream, bool $gzip): self
     {
-        return new self(null, $stream, $gzip ? deflate_init(ZLIB_ENCODING_GZIP) : null);
+        return new self(null, null, $stream, $gzip ? deflate_init(ZLIB_ENCODING_GZIP) : null);
     }
 
     /**
@@ -94,8 +101,8 @@ final class DumpTarget
             return;
         }
         $this->close();
-        if (!rename("{$this->path}.part", $this->path)) {
-            throw new RuntimeException("Could not rename '{$this->path}.part' to '{$this->path}'.");
+        if (!rename($this->partPath, $this->path)) {
+            throw new RuntimeException("Could not rename '{$this->partPath}' to '{$this->path}'.");
         }
     }
 
@@ -106,8 +113,8 @@ final class DumpTarget
             return;
         }
         $this->close();
-        if (is_file("{$this->path}.part")) {
-            unlink("{$this->path}.part");
+        if (is_file($this->partPath)) {
+            unlink($this->partPath);
         }
     }
 
@@ -145,6 +152,6 @@ final class DumpTarget
     {
         return new RuntimeException($this->path === null
             ? 'Could not write the dump to standard output.'
-            : "Could not write '{$this->path}.part'.");
+            : "Could not write '{$this->partPath}'.");
     }
 }

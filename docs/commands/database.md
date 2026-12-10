@@ -18,8 +18,8 @@ Database 'omeka' exported to '/home/backup/backups/omeka-2026-12-09.sql.gz' (14.
 ```
 
 The file is readable by you only: it holds password hashes and API keys. It is written as
-`<name>.part` and only gets its name once the dump is complete, so a failed export never leaves a file
-that looks like a backup. An existing file is not replaced unless you add `--force`, and a file inside
+`<name>.part-<random>` and only gets its name once the dump is complete, so a failed export never
+leaves a file that looks like a backup. An existing file is not replaced unless you add `--force`, and a file inside
 the Omeka S folder is refused (the web server may serve it).
 
 The rows of the `session` table are left out: they are logins that are over once a backup is

@@ -117,7 +117,7 @@ class DatabaseExporterTest extends TestCase
             $this->assertSame('Unknown table(s) in --exclude-data: nope, gone.', $e->getMessage());
         }
         $this->assertSame([], $runner->runs);
-        $this->assertFileDoesNotExist("{$this->dir}/dump.sql.part");
+        $this->assertSame([], glob("{$this->dir}/dump.sql.part*"));
     }
 
     public function testEventsOnlyWhenThereAreSome(): void
@@ -169,6 +169,6 @@ class DatabaseExporterTest extends TestCase
             $this->assertSame('mariadb-dump failed (exit code 1): Access denied', $e->getMessage());
         }
         $this->assertFileDoesNotExist("{$this->dir}/dump.sql");
-        $this->assertFileDoesNotExist("{$this->dir}/dump.sql.part");
+        $this->assertSame([], glob("{$this->dir}/dump.sql.part*"));
     }
 }
