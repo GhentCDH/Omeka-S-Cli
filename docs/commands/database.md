@@ -120,6 +120,9 @@ loaded in part. Plain SQL cut short can't be told from a complete dump.
 - **Collations.** MariaDB 11 creates new databases with a `uca1400` collation that MySQL and older
   MariaDB versions do not know. Omeka S creates its tables with `utf8mb4_unicode_ci`, so its own tables
   load anywhere; a module table that uses the server's default may not.
+- **Large rows.** The tools handle rows up to 256 MB. The target server must allow the largest row
+  too: if an import stops with "Got a packet bigger than 'max_allowed_packet'", raise
+  `max_allowed_packet` in the server's configuration.
 - **A plain `.sql` file cut short is not detected**: it loads up to where it stops. A `.gz` dump that
   is cut short is refused, so prefer compressed backups.
 

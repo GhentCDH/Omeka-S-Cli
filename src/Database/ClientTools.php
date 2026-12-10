@@ -17,6 +17,13 @@ use RuntimeException;
  */
 final class ClientTools
 {
+    /**
+     * The largest statement or row the tools send or receive (their default is 16 MiB): a dump's
+     * multi-row INSERTs stay near 1 MiB, but one large value (HTML, a job log) makes a larger row. The
+     * server's own max_allowed_packet still applies.
+     */
+    private const MAX_ALLOWED_PACKET = '256M';
+
     /** @var array<string, string> the --help text of each tool, read once */
     private array $help = [];
 
@@ -117,7 +124,11 @@ final class ClientTools
         try {
             // the only option file read, and the first argument: with --defaults-extra-file the client would
             // read ~/.my.cnf after it, and a host or user there would win over database.ini
-            $result = $this->runner->run([$tool, "--defaults-file={$defaultsFile->path()}", ...$arguments], $onOutput, $input);
+            $result = $this->runner->run(
+                [$tool, "--defaults-file={$defaultsFile->path()}", '--max-allowed-packet=' . self::MAX_ALLOWED_PACKET, ...$arguments],
+                $onOutput,
+                $input
+            );
         } finally {
             $defaultsFile->remove();
         }

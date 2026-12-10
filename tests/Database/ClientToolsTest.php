@@ -41,7 +41,7 @@ class ClientToolsTest extends TestCase
         $run = $runner->runs[0];
         $this->assertSame(self::DUMP, $run['argv'][0]);
         $this->assertStringStartsWith('--defaults-file=', $run['argv'][1]);
-        $this->assertSame(['--single-transaction', 'omeka'], array_slice($run['argv'], 2));
+        $this->assertSame(['--single-transaction', 'omeka'], array_slice($run['argv'], 3));
         $this->assertStringContainsString('password="secret"', $run['defaultsFile']);
         $this->assertFileDoesNotExist($this->defaultsFilePath($run['argv']));
         $this->assertSame("-- dump\n", $output);
@@ -57,6 +57,19 @@ class ClientToolsTest extends TestCase
         foreach ($runner->toolRuns() as $argv) {
             $this->assertStringStartsWith('--defaults-file=', $argv[1]);
             $this->assertSame([], preg_grep('/^--defaults-extra-file=/', $argv));
+        }
+    }
+
+    /** A row larger than the tools' default (16 MiB) must not fail the export or stop a load halfway. */
+    public function testBothToolsAllowLargeRows(): void
+    {
+        $runner = new FakeProcessRunner();
+        $tools = new ClientTools(self::DUMP, self::CLIENT, $runner);
+        $tools->dump($this->config(), [], fn () => null);
+        $tools->load($this->config(), []);
+        $this->assertCount(2, $runner->toolRuns());
+        foreach ($runner->toolRuns() as $argv) {
+            $this->assertContains('--max-allowed-packet=256M', $argv);
         }
     }
 
@@ -93,7 +106,7 @@ class ClientToolsTest extends TestCase
         (new ClientTools(self::DUMP, self::CLIENT, $runner))->load($this->config(), ["CREATE TABLE t (id int);\n", "INSERT INTO t VALUES (1);\n"]);
         $run = $runner->toolRuns()[0];
         $this->assertSame(self::CLIENT, $run[0]);
-        $this->assertSame('--default-character-set=utf8mb4', $run[2]);
+        $this->assertSame('--default-character-set=utf8mb4', $run[3]);
         $this->assertSame('omeka', $run[array_key_last($run)]);
         $this->assertSame("CREATE TABLE t (id int);\nINSERT INTO t VALUES (1);\n", $runner->runs[array_key_last($runner->runs)]['input']);
     }
@@ -117,6 +130,6 @@ class ClientToolsTest extends TestCase
         $runner = (new FakeProcessRunner())->answerHelp(self::CLIENT, "  --batch  Don't use history file.\n");
         (new ClientTools(self::DUMP, self::CLIENT, $runner))->load($this->config(), []);
         $argv = $runner->toolRuns()[0];
-        $this->assertSame(['--default-character-set=utf8mb4', 'omeka'], array_slice($argv, 2));
+        $this->assertSame(['--default-character-set=utf8mb4', 'omeka'], array_slice($argv, 3));
     }
 }
