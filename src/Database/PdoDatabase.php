@@ -1,0 +1,80 @@
+<?php
+
+namespace OSC\Database;
+
+use PDO;
+use PDOException;
+
+/**
+ * A database on a MySQL/MariaDB server, read from information_schema over PDO.
+ */
+final class PdoDatabase implements DatabaseObjects
+{
+    /** @param PDO $pdo A connection with errors as exceptions (DatabaseConfig::connect()) */
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly string $name
+    ) {
+    }
+
+    public function name(): string
+    {
+        return $this->name;
+    }
+
+    public function tables(): array
+    {
+        // anything but a view: MariaDB also lists sequences and system-versioned tables here
+        return $this->column(
+            "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE <> 'VIEW' ORDER BY TABLE_NAME"
+        );
+    }
+
+    /** @return string[] */
+    private function views(): array
+    {
+        return $this->column(
+            "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW' ORDER BY TABLE_NAME"
+        );
+    }
+
+    public function hasEvents(): bool
+    {
+        return $this->events() !== [];
+    }
+
+    public function dropStatements(): DropStatements
+    {
+        return DropStatements::fromObjects($this->tables(), $this->views(), $this->routines(), $this->events());
+    }
+
+    /** @return list<array{name: string, type: 'PROCEDURE'|'FUNCTION'}> */
+    private function routines(): array
+    {
+        $statement = $this->pdo->prepare(
+            "SELECT ROUTINE_NAME AS name, ROUTINE_TYPE AS type FROM information_schema.ROUTINES
+             WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE IN ('PROCEDURE', 'FUNCTION') ORDER BY ROUTINE_NAME"
+        );
+        $statement->execute([$this->name]);
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** @return string[] */
+    private function events(): array
+    {
+        try {
+            return $this->column('SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ? ORDER BY EVENT_NAME');
+        } catch (PDOException) {
+            // a user without the EVENT privilege may not read them; it can't have made any either
+            return [];
+        }
+    }
+
+    /** @return string[] the first column of $sql, run with the database name as its one parameter */
+    private function column(string $sql): array
+    {
+        $statement = $this->pdo->prepare($sql);
+        $statement->execute([$this->name]);
+        return $statement->fetchAll(PDO::FETCH_COLUMN);
+    }
+}

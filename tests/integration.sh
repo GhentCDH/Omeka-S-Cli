@@ -1236,6 +1236,138 @@ assert_fail            "config:export with an invalid --scope fails" $CLI config
 
 run                    "clean up config test dir"                  rm -rf "$CFG"
 
+# ── database ─────────────────────────────────────────────────────────────────
+
+section "Database"
+
+DB_DIR=/tmp/osc-db-tests
+ROOT_SQL="mysql -u root -proot -h db -N"
+OMEKA_SQL="mysql -u omeka -pomeka -h db -N"
+run "clean the dump dir"                                            bash -c "rm -rf $DB_DIR && mkdir $DB_DIR"
+run "add a job row and a session row"                               bash -c "$ROOT_SQL omeka -e \"INSERT INTO job (class, started) VALUES ('OscIntegrationJob', NOW()); REPLACE INTO session (id, data, modified) VALUES ('osc-integration', 'x', 0)\""
+
+SQL_ITEM=/app/omeka-s-cli/tests/fixtures/items/item-sql-title.jsonld
+SQL_ITEM_TITLE="$CLI item:export \$($CLI item:list -p dcterms:identifier=osc-db-sql-title --json | jq '.[0].id') | jq -r '.\"dcterms:title\"[0].\"@value\"'"
+run "import an item whose title looks like SQL"                     $CLI item:import "$SQL_ITEM"
+run "keep its title"                                                bash -c "$SQL_ITEM_TITLE > $DB_DIR/title.before"
+assert_success         "its title has a line that starts like USE"  grep -q '^USE x;$' "$DB_DIR/title.before"
+
+# export
+assert_success         "db:export writes a dump file"               $CLI db:export "$DB_DIR/a.sql"
+assert_output_is       "the dump file is private (600)"             "600"  stat -c %a "$DB_DIR/a.sql"
+assert_fail            "the dump names no database"                 grep -qE '^(USE |CREATE DATABASE)' "$DB_DIR/a.sql"
+assert_success         "the dump has the job rows"                  grep -q 'INSERT INTO `job`' "$DB_DIR/a.sql"
+assert_fail            "the dump leaves out the session rows"       grep -q 'INSERT INTO `session`' "$DB_DIR/a.sql"
+assert_success         "a .gz name gives a gzip dump"               bash -c "$CLI db:export $DB_DIR/a.sql.gz && gzip -t $DB_DIR/a.sql.gz"
+assert_output_contains "db:export - writes the dump to stdout"      "dump"  bash -c "$CLI db:export - 2>/dev/null | head -n 3"
+assert_output_contains "a second export to the same file is refused" "already exists"  $CLI db:export "$DB_DIR/a.sql"
+assert_success         "--force overwrites it"                      $CLI db:export "$DB_DIR/a.sql" --force
+assert_output_contains "a file inside the Omeka S folder is refused" "inside the Omeka S folder" \
+    bash -c "cd /var/www/omeka-s && $CLI db:export ./x.sql"
+assert_fail            "and nothing was written there"              test -e /var/www/omeka-s/x.sql
+assert_output_contains "--exclude-data with an unknown table is refused" "Unknown table(s) in --exclude-data: nope"  $CLI db:export "$DB_DIR/b.sql" --exclude-data nope
+assert_fail            "and left no file"                           test -e "$DB_DIR/b.sql"
+assert_success         "--exclude-data job leaves out the job rows" \
+    bash -c "$CLI db:export $DB_DIR/c.sql --exclude-data job && grep -q 'CREATE TABLE \`job\`' $DB_DIR/c.sql && ! grep -q 'INSERT INTO \`job\`' $DB_DIR/c.sql"
+
+# import: the same instance
+ITEM_COUNT="SELECT COUNT(*) FROM item"
+TABLE_EXISTS="SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME ="
+ITEMS_BEFORE=$($ROOT_SQL omeka -e "$ITEM_COUNT" 2>/dev/null || true)
+run "add a table after the export"                                  $ROOT_SQL omeka -e 'CREATE TABLE osc_leftover (id int)'
+assert_success         "db:import --force restores the export"     $CLI db:import --force "$DB_DIR/a.sql.gz"
+assert_output_is       "the items are the same"                     "$ITEMS_BEFORE"  $ROOT_SQL omeka -e "$ITEM_COUNT"
+assert_output_is       "a table added after the export is gone"     "0"  $ROOT_SQL omeka -e "$TABLE_EXISTS 'osc_leftover'"
+assert_success         "a title that looks like SQL is unchanged"   bash -c "$SQL_ITEM_TITLE | cmp - $DB_DIR/title.before"
+run "add a marker table"                                            $ROOT_SQL omeka -e 'CREATE TABLE osc_marker (id int)'
+run "cut the gzip dump short"                                       bash -c "head -c 2000 $DB_DIR/a.sql.gz > $DB_DIR/cut.sql.gz"
+assert_output_contains "a truncated dump is refused"                "not a complete gzip file"  $CLI db:import --force "$DB_DIR/cut.sql.gz"
+assert_output_is       "a truncated dump leaves the database alone" "1"  $ROOT_SQL omeka -e "$TABLE_EXISTS 'osc_marker'"
+run "drop the marker table"                                         $ROOT_SQL omeka -e 'DROP TABLE osc_marker'
+assert_output_contains "without a terminal db:import needs --force" "confirm with --force"  bash -c "$CLI db:import $DB_DIR/a.sql.gz < /dev/null"
+
+assert_success         "db:export - | db:import - --force"          bash -c "set -o pipefail; $CLI db:export - | $CLI db:import - --force"
+assert_output_is       "the items are still the same"               "$ITEMS_BEFORE"  $ROOT_SQL omeka -e "$ITEM_COUNT"
+assert_output_contains "db:import - without --force is refused"     "needs --force"  bash -c "echo x | $CLI db:import -"
+assert_success         "db:export --gzip - | db:import - --force"   bash -c "set -o pipefail; $CLI db:export --gzip - | $CLI db:import - --force"
+assert_output_contains "a --gzip pipe cut short is refused"         "not a complete gzip file"  bash -c "$CLI db:export --gzip - 2>/dev/null | head -c 3000 | $CLI db:import - --force"
+assert_output_contains "db:export - to a full disk fails"           "Could not write the dump"  bash -c "$CLI db:export - > /dev/full"
+run "append a second gzip member that adds a table"                 bash -c "cp $DB_DIR/a.sql.gz $DB_DIR/members.sql.gz && echo 'CREATE TABLE osc_member2 (id int);' | gzip >> $DB_DIR/members.sql.gz"
+assert_success         "db:import --force a two-member gzip"        $CLI db:import --force "$DB_DIR/members.sql.gz"
+assert_output_is       "the second member was read"                 "1"  $ROOT_SQL omeka -e "$TABLE_EXISTS 'osc_member2'"
+run "write a ~/.my.cnf that points at another server"               bash -c "mkdir -p $DB_DIR/home && printf '[client]\nhost=nowhere.invalid\nuser=nobody\npassword=wrong\n' > $DB_DIR/home/.my.cnf"
+assert_success         "a ~/.my.cnf does not override database.ini" bash -c "HOME=$DB_DIR/home $CLI db:export $DB_DIR/mycnf.sql && HOME=$DB_DIR/home $CLI db:import --force $DB_DIR/mycnf.sql"
+
+# import: another database name (dev to production), a second instance on the same code
+T=/tmp/osc-db-target
+run "create database omeka_dbtarget"                                $ROOT_SQL -e "DROP DATABASE IF EXISTS omeka_dbtarget; CREATE DATABASE omeka_dbtarget; GRANT ALL ON omeka_dbtarget.* TO 'omeka'@'%'"
+run "lay out the second instance"                                   bash -c "rm -rf $T && mkdir -p $T/config && for e in /var/www/omeka-s/* /var/www/omeka-s/.[!.]*; do [ -e \"\$e\" ] && [ \"\$(basename \"\$e\")\" != config ] && ln -s \"\$e\" $T/; done; for f in /var/www/omeka-s/config/*; do [ \"\$(basename \"\$f\")\" != database.ini ] && cp -r \"\$f\" $T/config/; done; true"
+assert_success         "config:create-db-ini for the second instance" $CLI --base-path "$T" config:create-db-ini -H db -d omeka_dbtarget -u omeka -p omeka
+assert_success         "db:import into a database of another name"  $CLI --base-path "$T" db:import --force "$DB_DIR/a.sql.gz"
+assert_output_is       "it holds the same items"                    "$ITEMS_BEFORE"  $ROOT_SQL omeka_dbtarget -e "$ITEM_COUNT"
+assert_output_is       "and omeka is unchanged"                     "$ITEMS_BEFORE"  $ROOT_SQL omeka -e "$ITEM_COUNT"
+
+# import: an administrator's dump (mysqldump --databases, a view defined by root)
+run "add a view as root"                                            $ROOT_SQL omeka -e 'CREATE VIEW osc_view AS SELECT id FROM item'
+run "an administrator dumps omeka"                                  bash -c "mysqldump -u root -proot -h db --databases omeka > $DB_DIR/admin.sql"
+assert_success         "an administrator's dump loads"              $CLI --base-path "$T" db:import --force "$DB_DIR/admin.sql"
+assert_output_is       "with its view"                              "1"  $ROOT_SQL omeka_dbtarget -e "$TABLE_EXISTS 'osc_view'"
+assert_output_is       "whose DEFINER is the importing user"        "omeka@%"  $ROOT_SQL -e "SELECT DEFINER FROM information_schema.VIEWS WHERE TABLE_SCHEMA = 'omeka_dbtarget' AND TABLE_NAME = 'osc_view'"
+assert_output_is       "and which the Omeka S user can read"        "$ITEMS_BEFORE"  $OMEKA_SQL omeka_dbtarget -e 'SELECT COUNT(*) FROM osc_view'
+assert_output_is       "and omeka is unchanged"                     "$ITEMS_BEFORE"  $ROOT_SQL omeka -e "$ITEM_COUNT"
+run "drop the view in omeka"                                        $ROOT_SQL omeka -e 'DROP VIEW osc_view'
+run "an administrator dumps two databases"                          bash -c "mysqldump -u root -proot -h db --databases omeka omeka_dbtarget > $DB_DIR/two.sql"
+assert_output_contains "a dump of several databases is refused"    "holds several databases"  $CLI --base-path "$T" db:import --force "$DB_DIR/two.sql"
+assert_output_is       "and omeka_dbtarget is unchanged"            "1"  $ROOT_SQL omeka_dbtarget -e "$TABLE_EXISTS 'osc_view'"
+
+# import: the database needs a module that is not in modules/
+run "add a module row to omeka_dbtarget"                            $ROOT_SQL omeka_dbtarget -e "INSERT INTO module (id, is_active, version) VALUES ('NoSuchModule', 1, '1.0.0')"
+assert_success         "db:export of the second instance"           $CLI --base-path "$T" db:export "$DB_DIR/target.sql"
+assert_output_contains "a module missing from modules/ is reported" "Module NoSuchModule 1.0.0 is in the database but not in modules/"  $CLI --base-path "$T" db:import --force "$DB_DIR/target.sql"
+
+# a password with # (and a quote and a backslash)
+HASH_PASSWORD='p#ss"w\rd'
+if [[ $SECTION_SKIP -eq 0 ]]; then
+    cat > "$DB_DIR/hash-user.sql" <<'SQL'
+DROP USER IF EXISTS 'osc_hash'@'%';
+CREATE USER 'osc_hash'@'%' IDENTIFIED BY 'p#ss"w\\rd';
+GRANT ALL ON omeka_dbtarget.* TO 'osc_hash'@'%';
+SQL
+fi
+run "create user osc_hash"                                          bash -c "$ROOT_SQL < $DB_DIR/hash-user.sql"
+assert_success         "config:create-db-ini with that password"    $CLI --base-path "$T" config:create-db-ini -H db -d omeka_dbtarget -u osc_hash -p "$HASH_PASSWORD"
+assert_success         "a password with # works for db:export"      $CLI --base-path "$T" db:export "$DB_DIR/hash.sql"
+assert_success         "and for db:import"                          $CLI --base-path "$T" db:import --force "$DB_DIR/hash.sql"
+
+# an interrupted run leaves no temporary file (the credentials file holds the password) and no client
+if [[ $SECTION_SKIP -eq 0 ]]; then
+    printf 'CREATE TABLE osc_slow (id int);\nSELECT SLEEP(8);\n' > "$DB_DIR/slow.sql"
+    mkdir -p "$DB_DIR/tmp"
+fi
+assert_output_is       "Ctrl-C during the load exits with 130"      "130"  bash -c "TMPDIR=$DB_DIR/tmp $CLI --base-path $T db:import --force $DB_DIR/slow.sql >/dev/null 2>&1 & pid=\$!; sleep 3; kill -INT \$pid; wait \$pid; echo \$?"
+assert_output_is       "and leaves no credentials file"             ""  ls -A "$DB_DIR/tmp"
+assert_fail            "and no client running"                      pgrep -f -- "--defaults-file=$DB_DIR/tmp"
+assert_output_is       "kill while reading standard input exits with 143" "143"  bash -c "(cat $DB_DIR/slow.sql; sleep 5) | TMPDIR=$DB_DIR/tmp $CLI --base-path $T db:import - --force >/dev/null 2>&1 & pid=\$!; sleep 2; kill -TERM \$pid; wait \$pid; echo \$?"
+assert_output_is       "and leaves no copy of standard input"       ""  ls -A "$DB_DIR/tmp"
+
+# the check after the load opens its own connection: the import's first one may be closed by then (wait_timeout)
+if [[ $SECTION_SKIP -eq 0 ]]; then
+    cat > "$DB_DIR/close-idle.sh" <<'SH'
+# close the idle connections to omeka_dbtarget, as the server does after wait_timeout
+mysql -u root -proot -h db -N -e "SELECT ID FROM information_schema.PROCESSLIST WHERE DB = 'omeka_dbtarget' AND COMMAND = 'Sleep'" \
+    | xargs -r -I{} mysql -u root -proot -h db -e 'KILL CONNECTION {}'
+SH
+fi
+assert_success         "an import whose first connection closed during the load succeeds" \
+    bash -c "$CLI --base-path $T db:import --force $DB_DIR/slow.sql & pid=\$!; sleep 3; bash $DB_DIR/close-idle.sh; wait \$pid"
+
+# clean up: omeka as it was before the section
+run "restore omeka from the first export"                           $CLI db:import --force "$DB_DIR/a.sql.gz"
+run "remove the item whose title looks like SQL"                    bash -c "$CLI item:delete \$($CLI item:list -p dcterms:identifier=osc-db-sql-title --json | jq '.[0].id')"
+run "remove the test rows"                                          bash -c "$ROOT_SQL omeka -e \"DELETE FROM job WHERE class = 'OscIntegrationJob'; DELETE FROM session WHERE id = 'osc-integration'\""
+run "drop omeka_dbtarget and osc_hash"                              $ROOT_SQL -e "DROP DATABASE IF EXISTS omeka_dbtarget; DROP USER IF EXISTS 'osc_hash'@'%'"
+run "remove the second instance and the dumps"                      rm -rf "$T" "$DB_DIR"
+
 # ── dummy data ───────────────────────────────────────────────────────────────
 
 section "Dummy data"

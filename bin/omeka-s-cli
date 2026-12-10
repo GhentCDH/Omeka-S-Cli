@@ -34,6 +34,9 @@ if (isset($GLOBALS['_composer_autoload_path'])) {
 // set error reporting
 error_reporting(E_ERROR);
 
+// Ctrl-C, kill and a closed terminal end the run with exit(): temporary files are removed
+\OSC\Cli\Interrupts::exitOnInterrupt();
+
 // load commands
 $commands = require(__DIR__ . '/../src/Commands/Index.php');
 

@@ -59,6 +59,7 @@ SCRIPTS=(
     "none:installation"
     "fresh:core"
     "usage"
+    "database"
     "modules"
     "extensions"
     "themes"
@@ -181,7 +182,7 @@ export PATH="$WRAPPER_DIR:$PATH"
 # what the scripts may rely on, besides the omeka-s-cli on the PATH
 export OMEKA_DIR DB_NAME REPO_DIR EXAMPLES_DIR WORK_DIR
 # secrets are read from the environment in the examples, as they should be in real scripts
-export DB_HOST=db DB_USER=omeka DB_PASSWORD=omeka ADMIN_PASSWORD='change-me-now'
+export DB_HOST=db DB_USER=omeka DB_PASSWORD=omeka DB_ROOT_PASSWORD=root ADMIN_PASSWORD='change-me-now'
 
 echo ""
 echo "── Environment ─────────────────────────────────────────────"

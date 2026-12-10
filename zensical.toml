@@ -24,6 +24,7 @@ nav = [
   ] },
   { "Commands" = [
     "commands/core.md",
+    "commands/database.md",
     "commands/modules.md",
     "commands/themes.md",
     "commands/users.md",
