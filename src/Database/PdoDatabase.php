@@ -22,11 +22,6 @@ final class PdoDatabase implements DatabaseObjects
         return $this->name;
     }
 
-    public function serverVersion(): string
-    {
-        return (string) $this->pdo->query('SELECT VERSION()')->fetchColumn();
-    }
-
     public function tables(): array
     {
         // anything but a view: MariaDB also lists sequences and system-versioned tables here
@@ -35,21 +30,12 @@ final class PdoDatabase implements DatabaseObjects
         );
     }
 
-    public function views(): array
+    /** @return string[] */
+    private function views(): array
     {
         return $this->column(
             "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW' ORDER BY TABLE_NAME"
         );
-    }
-
-    public function hasTriggers(): bool
-    {
-        return $this->column('SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? LIMIT 1') !== [];
-    }
-
-    public function hasRoutines(): bool
-    {
-        return $this->routines() !== [];
     }
 
     public function hasEvents(): bool
