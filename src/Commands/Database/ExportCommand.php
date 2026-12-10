@@ -22,7 +22,7 @@ class ExportCommand extends AbstractDatabaseCommand
         $this->usage(
             'db:export ~/backup/omeka.sql.gz<eol/>'
             . "db:export --gzip - | ssh backup 'cat > omeka.sql.gz'<eol/>"
-            . 'db:export --exclude-data log,job omeka.sql.gz'
+            . 'db:export --exclude-data job omeka.sql.gz'
         );
     }
 

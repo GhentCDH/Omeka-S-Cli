@@ -30,6 +30,8 @@ themselves are still created, empty:
 --8<-- "docs/examples/database.sh:exclude-data"
 ```
 
+With the Log module, leave out `log` too (`--exclude-data job,log`): its rows refer to jobs.
+
 The dump never names the database, so it loads into a database of any name. Give `-` instead of a
 file to write the dump to standard output, and `--gzip` to compress it there.
 
