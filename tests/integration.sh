@@ -244,6 +244,7 @@ assert_output_contains "core:status is 'needs_migration'" "needs_migration"   $C
 assert_output_is "core:version --installed is still the previous version" "4.1.1"  $CLI core:version --installed
 assert_output_contains "module:list is refused while migrations are pending" "core:migrate"  $CLI module:list
 assert_fail      "user:list is refused while migrations are pending"   $CLI user:list
+assert_fail      "vocabulary:list is refused while migrations are pending (#242)"  $CLI vocabulary:list
 assert_success   "the backup holds the old core" \
     bash -c "ls ~/.omeka-s-cli/backups/core/4.1.1/*/application/Module.php"
 assert_success   "no staging directory is left behind" \

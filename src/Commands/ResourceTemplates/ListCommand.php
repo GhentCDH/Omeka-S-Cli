@@ -16,8 +16,8 @@ class ListCommand extends AbstractCommand
     public function execute(): void
     {
         // Get Omeka instance and API
-        $omekaInstance = $this->getBootstrappedOmekaInstance();
-        $api = $omekaInstance->getServiceManager()->get('Omeka\ApiManager');
+        $omekaInstance = $this->getOmekaInstance();
+        $api = $omekaInstance->getApi();
 
         // Prepare query parameters
         $params = [];
