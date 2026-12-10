@@ -2,6 +2,7 @@
 
 namespace OSC\Database;
 
+use OSC\Helper\TemporaryFile;
 use RuntimeException;
 
 /**
@@ -23,8 +24,8 @@ final class DumpFile
     /** The most of a statement a message quotes. */
     private const QUOTE_LENGTH = 60;
 
-    /** Whether $path is a copy of standard input, removed by close(). */
-    private bool $isSpooled = false;
+    /** The copy of standard input that $path is, removed by close(). */
+    private ?TemporaryFile $spooled = null;
 
     private function __construct(
         private readonly string $path,
@@ -59,21 +60,20 @@ final class DumpFile
      */
     public static function spool($stream, string $tempDir): self
     {
-        // tempnam() creates the file readable by its owner only
-        $path = tempnam($tempDir, 'osc-dump-');
-        if ($path === false) {
-            throw new RuntimeException("Could not create a temporary file in '{$tempDir}'.");
+        $copy = TemporaryFile::create($tempDir, 'osc-dump-');
+        $isCopied = stream_copy_to_stream($stream, $copy->handle()) !== false;
+        try {
+            $copy->close();
+        } catch (RuntimeException) {
+            $isCopied = false;
         }
-        $copy = fopen($path, 'wb');
-        $isCopied = $copy !== false && stream_copy_to_stream($stream, $copy) !== false;
-        $isCopied = $copy !== false && fclose($copy) && $isCopied;
         if (!$isCopied) {
-            unlink($path);
-            throw new RuntimeException("Could not copy standard input to '{$path}'.");
+            $copy->remove();
+            throw new RuntimeException("Could not copy standard input to '{$copy->path()}'.");
         }
 
-        $dump = new self($path, self::startsWithGzipMagic($path), 'standard input');
-        $dump->isSpooled = true;
+        $dump = new self($copy->path(), self::startsWithGzipMagic($copy->path()), 'standard input');
+        $dump->spooled = $copy;
         return $dump;
     }
 
@@ -86,10 +86,8 @@ final class DumpFile
     /** Done with the dump: a copy of standard input is removed. A file stays. */
     public function close(): void
     {
-        if ($this->isSpooled && is_file($this->path)) {
-            unlink($this->path);
-        }
-        $this->isSpooled = false;
+        $this->spooled?->remove();
+        $this->spooled = null;
     }
 
     /**

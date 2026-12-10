@@ -117,11 +117,9 @@ final class ClientTools
         try {
             // the only option file read, and the first argument: with --defaults-extra-file the client would
             // read ~/.my.cnf after it, and a host or user there would win over database.ini
-            $result = $this->runner->run([$tool, "--defaults-file={$defaultsFile}", ...$arguments], $onOutput, $input);
+            $result = $this->runner->run([$tool, "--defaults-file={$defaultsFile->path()}", ...$arguments], $onOutput, $input);
         } finally {
-            if (is_file($defaultsFile)) {
-                unlink($defaultsFile);
-            }
+            $defaultsFile->remove();
         }
 
         if (!$result->isSuccessful()) {

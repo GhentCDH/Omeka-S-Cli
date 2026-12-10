@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use OSC\Helper\Path;
 use PDO;
 use PDOException;
+use OSC\Helper\TemporaryFile;
 use RuntimeException;
 
 /**
@@ -203,25 +204,15 @@ class DatabaseConfig
      * Write a temporary mysql defaults file holding the credentials.
      *
      * Passing the password with --password would expose it in the process list (ps, /proc), so it
-     * is handed over in a file that only the current user can read. The caller is responsible for
-     * deleting it, and must pass it as the *first* argument of the mysql client:
-     * --defaults-file=<path> (the only option file read, so ~/.my.cnf can't override it).
+     * is handed over in a file that only the current user can read. The caller removes it (it is also
+     * removed when the run ends, however it ends: TemporaryFile), and must pass it as the *first*
+     * argument of the mysql client: --defaults-file=<path> (the only option file read, so ~/.my.cnf
+     * can't override it).
+     *
+     * @throws RuntimeException When the file can't be written
      */
-    public function writeDefaultsFile(): string
+    public function writeDefaultsFile(): TemporaryFile
     {
-        $path = Path::checked(
-            fn() => tempnam(sys_get_temp_dir(), 'osc_mysql_'),
-            'Unable to create a temporary file for the database credentials'
-        );
-
-        // Restrict the permissions before the credentials are written.
-        try {
-            Path::checked(fn() => chmod($path, 0600), 'Unable to restrict the temporary database credentials file');
-        } catch (RuntimeException $e) {
-            @unlink($path);
-            throw $e;
-        }
-
         $lines = [
             '[client]',
             'user=' . self::quoteOptionValue($this->user),
@@ -233,15 +224,19 @@ class DatabaseConfig
             $lines[] = 'host=' . self::quoteOptionValue($this->host);
             $lines[] = 'port=' . $this->port;
         }
+        $content = implode("\n", $lines) . "\n";
 
+        $file = TemporaryFile::create(sys_get_temp_dir(), 'osc_mysql_');
         try {
-            Path::writeFile($path, implode("\n", $lines) . "\n", 'Unable to write the temporary database credentials file');
+            if (fwrite($file->handle(), $content) !== strlen($content)) {
+                throw new RuntimeException('Unable to write the temporary database credentials file.');
+            }
+            $file->close();
         } catch (RuntimeException $e) {
-            @unlink($path);
+            $file->remove();
             throw $e;
         }
-
-        return $path;
+        return $file;
     }
 
     /**

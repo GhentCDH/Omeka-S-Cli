@@ -59,11 +59,11 @@ class DatabaseConfigTest extends TestCase
 
     public function testTheDefaultsFileIsPrivate(): void
     {
-        $path = DatabaseConfig::fromValues('omeka', 'osc', 'secret', 'db')->writeDefaultsFile();
+        $file = DatabaseConfig::fromValues('omeka', 'osc', 'secret', 'db')->writeDefaultsFile();
         try {
-            $this->assertSame(0600, fileperms($path) & 0777);
+            $this->assertSame(0600, fileperms($file->path()) & 0777);
         } finally {
-            unlink($path);
+            $file->remove();
         }
     }
 
@@ -78,11 +78,11 @@ class DatabaseConfigTest extends TestCase
     /** @return string[] */
     private function defaultsFileLines(DatabaseConfig $config): array
     {
-        $path = $config->writeDefaultsFile();
+        $file = $config->writeDefaultsFile();
         try {
-            return file($path, FILE_IGNORE_NEW_LINES);
+            return file($file->path(), FILE_IGNORE_NEW_LINES);
         } finally {
-            unlink($path);
+            $file->remove();
         }
     }
 }

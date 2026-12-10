@@ -1328,6 +1328,17 @@ assert_success         "config:create-db-ini with that password"    $CLI --base-
 assert_success         "a password with # works for db:export"      $CLI --base-path "$T" db:export "$DB_DIR/hash.sql"
 assert_success         "and for db:import"                          $CLI --base-path "$T" db:import --force "$DB_DIR/hash.sql"
 
+# an interrupted run leaves no temporary file (the credentials file holds the password) and no client
+if [[ $SECTION_SKIP -eq 0 ]]; then
+    printf 'CREATE TABLE osc_slow (id int);\nSELECT SLEEP(8);\n' > "$DB_DIR/slow.sql"
+    mkdir -p "$DB_DIR/tmp"
+fi
+assert_output_is       "Ctrl-C during the load exits with 130"      "130"  bash -c "TMPDIR=$DB_DIR/tmp $CLI --base-path $T db:import --force $DB_DIR/slow.sql >/dev/null 2>&1 & pid=\$!; sleep 3; kill -INT \$pid; wait \$pid; echo \$?"
+assert_output_is       "and leaves no credentials file"             ""  ls -A "$DB_DIR/tmp"
+assert_fail            "and no client running"                      pgrep -f -- "--defaults-file=$DB_DIR/tmp"
+assert_output_is       "kill while reading standard input exits with 143" "143"  bash -c "(cat $DB_DIR/slow.sql; sleep 5) | TMPDIR=$DB_DIR/tmp $CLI --base-path $T db:import - --force >/dev/null 2>&1 & pid=\$!; sleep 2; kill -TERM \$pid; wait \$pid; echo \$?"
+assert_output_is       "and leaves no copy of standard input"       ""  ls -A "$DB_DIR/tmp"
+
 # clean up: omeka as it was before the section
 run "restore omeka from the first export"                           $CLI db:import --force "$DB_DIR/a.sql.gz"
 run "remove the item whose title looks like SQL"                    bash -c "$CLI item:delete \$($CLI item:list -p dcterms:identifier=osc-db-sql-title --json | jq '.[0].id')"

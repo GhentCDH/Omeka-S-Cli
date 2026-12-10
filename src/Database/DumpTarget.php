@@ -3,6 +3,7 @@
 namespace OSC\Database;
 
 use DeflateContext;
+use OSC\Helper\TemporaryFile;
 use RuntimeException;
 
 /**
@@ -11,8 +12,9 @@ use RuntimeException;
  * A file is written as '<path>.part-<random>', readable by its owner only from its creation (a dump holds
  * password hashes and API keys), and only renamed to its name by commit(): a failed export never leaves a
  * file that looks like a backup, and an existing file stays until the new dump is complete. The part file
- * is a new file of a name nobody can know in advance, so a symlink planted in the folder can't make the
- * export write elsewhere, and two exports to the same file don't share it.
+ * is a TemporaryFile: a new file of a name nobody can know in advance (a symlink planted in the folder
+ * can't make the export write elsewhere, and two exports to the same file don't share it), removed
+ * however the run ends.
  *
  * Gzipped (a file name ending in '.gz', or asked for), the gzip stream is finished by commit() only: a
  * stream cut short by a failed export has no end, and db:import refuses it. That is how a reader of
@@ -25,11 +27,11 @@ final class DumpTarget
     private int $bytesWritten = 0;
 
     /**
-     * @param resource|null $handle
+     * @param resource $handle The part file's, or the stream
      */
     private function __construct(
         private readonly ?string $path,
-        private readonly ?string $partPath,
+        private readonly ?TemporaryFile $part,
         private mixed $handle,
         private readonly ?DeflateContext $deflate
     ) {
@@ -54,20 +56,9 @@ final class DumpTarget
             throw new RuntimeException("The file '{$path}' already exists. Use --force to overwrite it.");
         }
 
-        $part = "{$path}.part-" . bin2hex(random_bytes(4));
-        // 'x': a new file only, never an existing file or symlink; the umask makes it private from its creation
-        $umask = umask(0077);
-        try {
-            $handle = @fopen($part, 'xb');
-        } finally {
-            umask($umask);
-        }
-        if ($handle === false) {
-            throw new RuntimeException("Could not create '{$part}'.");
-        }
-
+        $part = TemporaryFile::create($folder, basename($path) . '.part-');
         $gzip = $gzip || str_ends_with(strtolower($path), '.gz');
-        return new self($path, $part, $handle, $gzip ? deflate_init(ZLIB_ENCODING_GZIP) : null);
+        return new self($path, $part, $part->handle(), $gzip ? deflate_init(ZLIB_ENCODING_GZIP) : null);
     }
 
     /**
@@ -94,28 +85,19 @@ final class DumpTarget
         if ($this->deflate !== null) {
             $this->put(deflate_add($this->deflate, '', ZLIB_FINISH));
         }
-        if ($this->path === null) {
+        if ($this->part === null) {
             if (!fflush($this->handle)) {
                 throw $this->writeError();
             }
             return;
         }
-        $this->close();
-        if (!rename($this->partPath, $this->path)) {
-            throw new RuntimeException("Could not rename '{$this->partPath}' to '{$this->path}'.");
-        }
+        $this->part->keepAs($this->path);
     }
 
     /** Give up: the partial file is removed; a stream is left without its gzip end. */
     public function discard(): void
     {
-        if ($this->path === null) {
-            return;
-        }
-        $this->close();
-        if (is_file($this->partPath)) {
-            unlink($this->partPath);
-        }
+        $this->part?->remove();
     }
 
     /** The bytes of SQL written so far (before compression). */
@@ -137,21 +119,10 @@ final class DumpTarget
         }
     }
 
-    private function close(): void
-    {
-        if ($this->handle !== null) {
-            $isClosed = fclose($this->handle);
-            $this->handle = null;
-            if (!$isClosed) {
-                throw $this->writeError();
-            }
-        }
-    }
-
     private function writeError(): RuntimeException
     {
-        return new RuntimeException($this->path === null
+        return new RuntimeException($this->part === null
             ? 'Could not write the dump to standard output.'
-            : "Could not write '{$this->partPath}'.");
+            : "Could not write '{$this->part->path()}'.");
     }
 }
