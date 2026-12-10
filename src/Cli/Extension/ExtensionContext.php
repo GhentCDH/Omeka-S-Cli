@@ -12,7 +12,7 @@ use OSC\Omeka\OmekaContext;
 final class ExtensionContext implements Context
 {
     /**
-     * @param OmekaContext $omekaContext The run's Omeka S, asked for its installed, elevated instance on each omeka() call
+     * @param OmekaContext $omekaContext The run's Omeka S, asked for its ready instance (installed, migrated, elevated) on each omeka() call
      * @param bool $isOffline Whether the run is in offline mode
      */
     public function __construct(
@@ -35,7 +35,7 @@ final class ExtensionContext implements Context
 
     public function omeka(): Omeka
     {
-        return $this->omekaContext->installedInstance();
+        return $this->omekaContext->readyInstance();
     }
 
     public function isOffline(): bool

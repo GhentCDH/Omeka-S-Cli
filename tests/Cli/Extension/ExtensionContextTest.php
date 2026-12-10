@@ -23,12 +23,12 @@ class ExtensionContextTest extends TestCase
         $this->assertFalse($this->context($this->createStub(OmekaContext::class), false)->isOffline());
     }
 
-    /** Omeka S is the installed instance of the run's Omeka S context, started only when a command asks for it. */
-    public function testOmekaIsTheContextsInstalledInstance(): void
+    /** Omeka S is the ready instance of the run's Omeka S context, started only when a command asks for it. */
+    public function testOmekaIsTheContextsReadyInstance(): void
     {
         $instance = $this->createStub(OmekaInstance::class);
         $omekaContext = $this->createMock(OmekaContext::class);
-        $omekaContext->expects($this->once())->method('installedInstance')->willReturn($instance);
+        $omekaContext->expects($this->once())->method('readyInstance')->willReturn($instance);
         $context = $this->context($omekaContext);
         $this->assertSame($instance, $context->omeka());
     }

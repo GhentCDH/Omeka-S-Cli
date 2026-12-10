@@ -17,12 +17,16 @@ trait FakeOmekaInstance
     /**
      * @param array<string, ?array> $moduleConfigs Active module name => its whole config (null: a module without getConfig())
      * @param string[] $frameworkModules The framework modules (ApplicationConfig['modules']), loaded before them
+     * @param bool $needsVersionUpdate Whether the code is newer than the installed version label
+     * @param bool $needsMigration Whether database migrations are pending
      */
     private function fakeOmekaInstance(
         string $path,
         array $moduleConfigs = [],
         bool $isInstalled = true,
         array $frameworkModules = ['Laminas\Router', 'Omeka'],
+        bool $needsVersionUpdate = false,
+        bool $needsMigration = false,
     ): OmekaInstance {
         $loaded = [];
         foreach ($frameworkModules as $name) {
@@ -45,6 +49,8 @@ trait FakeOmekaInstance
         $laminasModules->method('getLoadedModules')->willReturn($loaded);
         $status = $this->createStub(Status::class);
         $status->method('isInstalled')->willReturn($isInstalled);
+        $status->method('needsVersionUpdate')->willReturn($needsVersionUpdate);
+        $status->method('needsMigration')->willReturn($needsMigration);
 
         $services = new ServiceManager(['services' => [
             'ApplicationConfig' => ['modules' => $frameworkModules],

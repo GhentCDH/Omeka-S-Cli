@@ -123,7 +123,7 @@ class ExtensionCommandAdapterTest extends TestCase
     public function omekaContext(): OmekaContext
     {
         $context = $this->createStub(OmekaContext::class);
-        $context->method('installedInstance')->willReturnCallback(fn () => $this->omekaInstance());
+        $context->method('readyInstance')->willReturnCallback(fn () => $this->omekaInstance());
         return $context;
     }
 
@@ -462,7 +462,7 @@ class ExtensionCommandAdapterTest extends TestCase
         $this->assertStringNotContainsString('hidden', $written);
     }
 
-    public function testOmekaIsTheInstalledInstance(): void
+    public function testOmekaIsTheReadyInstance(): void
     {
         $context = $this->runWith(new FakeExtension(fn (Definition $d) => $d->name('demo:list')), [])->context;
         $this->assertSame(0, $this->instanceCalls);

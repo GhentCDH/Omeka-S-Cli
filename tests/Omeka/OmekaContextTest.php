@@ -3,6 +3,7 @@ namespace Tests\Omeka;
 
 use Exception;
 use OSC\Cli\Reporter;
+use OSC\Exceptions\OmekaNeedsMigrationException;
 use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Helper\OmekaVersion;
 use OSC\Helper\Path;
@@ -20,6 +21,7 @@ use Tests\Support\FakeOmekaInstanceFactory;
 #[UsesClass(OmekaVersion::class)]
 #[UsesClass(Path::class)]
 #[UsesClass(OmekaNotInstalledException::class)]
+#[UsesClass(OmekaNeedsMigrationException::class)]
 #[UsesClass(OmekaInstance::class)]
 #[UsesClass(OmekaInstanceFactory::class)]
 class OmekaContextTest extends TestCase
@@ -142,10 +144,41 @@ class OmekaContextTest extends TestCase
         $context->installedInstance();
     }
 
-    private function contextWithStatus(bool $isInstalled): OmekaContext
+    public function testTheReadyInstanceRefusesAnOmekaSThatIsNotInstalled(): void
+    {
+        $context = $this->contextWithStatus(false);
+        $this->expectException(OmekaNotInstalledException::class);
+        $context->readyInstance();
+    }
+
+    public function testTheReadyInstanceRefusesPendingMigrations(): void
+    {
+        $context = $this->contextWithStatus(true, needsMigration: true);
+        $this->expectException(OmekaNeedsMigrationException::class);
+        $context->readyInstance();
+    }
+
+    public function testAReadyInstanceIsElevated(): void
+    {
+        $context = $this->contextWithStatus(true);
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('Failed to elevate privileges.');
+        $context->readyInstance();
+    }
+
+    /** core:migrate's way in: pending migrations do not stop the installed instance (it gets as far as elevating). */
+    public function testTheInstalledInstanceIgnoresPendingMigrations(): void
+    {
+        $context = $this->contextWithStatus(true, needsMigration: true);
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('Failed to elevate privileges.');
+        $context->installedInstance();
+    }
+
+    private function contextWithStatus(bool $isInstalled, bool $needsMigration = false): OmekaContext
     {
         $root = $this->fakeOmekaDir();
-        $instance = $this->fakeOmekaInstance($root, isInstalled: $isInstalled);
+        $instance = $this->fakeOmekaInstance($root, isInstalled: $isInstalled, needsVersionUpdate: $needsMigration, needsMigration: $needsMigration);
         return new OmekaContext(null, $root, new FakeOmekaInstanceFactory(fn() => $instance));
     }
 }
