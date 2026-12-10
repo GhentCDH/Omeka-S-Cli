@@ -53,19 +53,36 @@ context.* A `--base-path` that does not exist or is not an installation is alway
 that need the database also fail with *Omeka S is not installed.* until
 [`core:install`](commands/core.md#install-omeka-s) has run.
 
-## Run as the web server user
+## Run as the right user
 
-`omeka-s-cli` reads and writes the Omeka S directory with the rights of the user that runs it. Modules
-and themes it downloads, and files it creates (for example the media of
-[dummy items](commands/dummy-data.md)), belong to that user. If you run it as `root` while the web
-server runs as `www-data`, the web server may not be able to update or remove those files later.
+`omeka-s-cli` reads and writes with the rights of the user that runs it: the files it creates belong
+to that user. Run each command as the user that should own what it writes:
 
-Run it as the user that owns the Omeka S files, usually the web server user: prefix the command with
-`sudo -u www-data`, or switch to that user first. If files were created by the wrong user, give them
-back to the owner of the installation with `chown -R`.
+- Modules and themes, and the files Omeka S itself writes, such as media in `files/` (for example
+  the media of [dummy items](commands/dummy-data.md)): the web server user. If they belong to
+  another user, `root` for example, the web server may not be able to update or remove them later.
+- The Omeka S code (`core:download`, `core:update`): the web server user, or another user, such as
+  the one that deploys the server, as long as the web server user can read the code and write to
+  `files/`.
+- Commands that write nothing in the installation, such as `module:search`: any user.
 
-The user also needs to read `config/database.ini`, and to write to its cache directory (see
-[below](#cache)).
+When in doubt, use the web server user. Omeka S writes its media to `files/`, so the owner of that
+directory usually is the web server user. Run this in the Omeka S directory:
+
+```bash
+--8<-- "docs/examples/usage.sh:owner"
+```
+
+```text
+drwxr-xr-x 5 www-data www-data 4096 Dec 10 10:12 files
+```
+
+Prefix the commands with `sudo -u <user>`, or switch to that user first. If `sudo` cannot find
+`omeka-s-cli`, give its full path, for example `sudo -u www-data /usr/local/bin/omeka-s-cli`. If files
+were created by the wrong user, give them back to their owner with `chown -R`.
+
+Every user also needs to write to its cache directory (see [below](#cache)), and the commands that use
+the database need to read `config/database.ini`.
 
 ## Choose how much is printed
 

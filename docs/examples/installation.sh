@@ -1,8 +1,6 @@
 # Examples for docs/installation.md. Run by tests/docs-examples.sh; needs no Omeka S instance.
 # Installs the latest published release to /usr/local/bin, like a reader would, and removes it again.
 
-# the examples are run as root in the dev container, which has no sudo
-if ! command -v sudo > /dev/null; then sudo() { "$@"; }; fi
 cd "$SCRATCH_DIR"
 
 # --8<-- [start:requirements]

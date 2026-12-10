@@ -34,6 +34,11 @@ omeka-s-cli user:list --base-path "$OMEKA_DIR"
 ! omeka-s-cli user:list || exit 1
 cd "$OMEKA_DIR"
 
+# --8<-- [start:owner]
+ls -ld files
+# --8<-- [end:owner]
+ls -ld files | grep -q "$(id -un)"
+
 # --8<-- [start:verbose]
 omeka-s-cli core:version -vv
 # --8<-- [end:verbose]

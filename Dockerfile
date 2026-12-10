@@ -40,6 +40,7 @@ RUN apt-get -qq update && \
         libxml2 libxml2-dev libcurl4-openssl-dev libmagickwand-dev \
         git \
         jq \
+        sudo \
         default-mysql-client && \
     apt-get clean && \
     apt-get autoclean
@@ -49,6 +50,10 @@ RUN a2dismod -f autoindex
 
 # Override default ImageMagick policy
 COPY imagemagick-policy.xml /etc/ImageMagick-6/policy.xml
+
+# Let the application user run sudo, as the installation examples in docs/ do
+RUN echo 'application ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/application && \
+    chmod 0440 /etc/sudoers.d/application
 
 # Create web root folder
 RUN install -g 1000 -o 1000 -d /var/www/omeka-s

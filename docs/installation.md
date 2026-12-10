@@ -26,7 +26,10 @@ zip
 
 ## Install the PHAR
 
-Download the latest release and install it as `omeka-s-cli` in a directory on your `PATH`:
+Download the latest release and install it as `omeka-s-cli` in a directory on your `PATH` that
+every user can reach, such as `/usr/local/bin` on Linux. The commands that change an installation
+usually [run as the web server user](usage.md#run-as-the-right-user), who cannot reach a directory in
+your home, such as `~/bin`:
 
 ```bash
 --8<-- "docs/examples/installation.sh:install"
@@ -52,14 +55,6 @@ listed on the [GitHub releases page](https://github.com/GhentCDH/Omeka-S-Cli/rel
 ```
 
 --8<-- "build/docs/commands/self-update.md"
-
-## Run as the web server user
-
-omeka-s-cli works directly on the files and the database of an Omeka S installation. Run it as the
-user that owns the installation, usually the web server user (`www-data` on Debian and Ubuntu,
-`apache` on RHEL and derivatives): prefix the commands with `sudo -u www-data`. Files that the CLI
-creates as `root` (downloaded modules and themes, `config/database.ini`, files in `files/`) cannot be
-changed by Omeka S afterwards.
 
 ## Build from source
 
