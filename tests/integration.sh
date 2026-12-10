@@ -1234,6 +1234,7 @@ section "Database"
 
 DB_DIR=/tmp/osc-db-tests
 ROOT_SQL="mysql -u root -proot -h db -N"
+OMEKA_SQL="mysql -u omeka -pomeka -h db -N"
 run "clean the dump dir"                                            bash -c "rm -rf $DB_DIR && mkdir $DB_DIR"
 run "add a job row and a session row"                               bash -c "$ROOT_SQL omeka -e \"INSERT INTO job (class, started) VALUES ('OscIntegrationJob', NOW()); REPLACE INTO session (id, data, modified) VALUES ('osc-integration', 'x', 0)\""
 
@@ -1303,6 +1304,8 @@ run "add a view as root"                                            $ROOT_SQL om
 run "an administrator dumps omeka"                                  bash -c "mysqldump -u root -proot -h db --databases omeka > $DB_DIR/admin.sql"
 assert_success         "an administrator's dump loads"              $CLI --base-path "$T" db:import --force "$DB_DIR/admin.sql"
 assert_output_is       "with its view"                              "1"  $ROOT_SQL omeka_dbtarget -e "$TABLE_EXISTS 'osc_view'"
+assert_output_is       "whose DEFINER is the importing user"        "omeka@%"  $ROOT_SQL -e "SELECT DEFINER FROM information_schema.VIEWS WHERE TABLE_SCHEMA = 'omeka_dbtarget' AND TABLE_NAME = 'osc_view'"
+assert_output_is       "and which the Omeka S user can read"        "$ITEMS_BEFORE"  $OMEKA_SQL omeka_dbtarget -e 'SELECT COUNT(*) FROM osc_view'
 assert_output_is       "and omeka is unchanged"                     "$ITEMS_BEFORE"  $ROOT_SQL omeka -e "$ITEM_COUNT"
 run "drop the view in omeka"                                        $ROOT_SQL omeka -e 'DROP VIEW osc_view'
 run "an administrator dumps two databases"                          bash -c "mysqldump -u root -proot -h db --databases omeka omeka_dbtarget > $DB_DIR/two.sql"
