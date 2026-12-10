@@ -239,6 +239,12 @@ run              "clear core backups of earlier runs"                   bash -c 
 run              "make .htaccess read-only (the reported failure)"   chmod 0444 /var/www/omeka-s/.htaccess
 assert_success   "core:update to 4.2.1 replaces a read-only .htaccess"  $CLI core:update 4.2.1 --backup
 assert_output_is "core:version after update" "4.2.1"                  $CLI core:version
+# the database is behind the new code until core:migrate (#240)
+assert_output_contains "core:status is 'needs_migration'" "needs_migration"   $CLI core:status
+assert_output_is "core:version --installed is still the previous version" "4.1.1"  $CLI core:version --installed
+assert_output_contains "module:list is refused while migrations are pending" "core:migrate"  $CLI module:list
+assert_fail      "user:list is refused while migrations are pending"   $CLI user:list
+assert_fail      "vocabulary:list is refused while migrations are pending (#242)"  $CLI vocabulary:list
 assert_success   "the backup holds the old core" \
     bash -c "ls ~/.omeka-s-cli/backups/core/4.1.1/*/application/Module.php"
 assert_success   "no staging directory is left behind" \
@@ -258,9 +264,11 @@ run              "make the core backup directory writable again"         bash -c
 assert_success   "the next core:update --quiet reports the leftover (exit 0)" \
     bash -c "out=\$($CLI core:update 4.2.1 --force --quiet 2>&1) && echo \"\$out\" | grep -q 'was left at'"
 run              "remove the leftover staging directories"               bash -c "rm -rf /var/www/omeka-s/.omeka-s-cli-update-* /var/www/.omeka-s-cli-update-*"
-assert_success   "core:update --quiet prints nothing when all goes well" \
-    bash -c "set -o pipefail; bytes=\$($CLI core:update 4.2.1 --force --quiet 2>&1 | wc -c) && test \"\$bytes\" -eq 0"
-assert_output_contains "core:status is 'needs_migration'" "needs_migration"   $CLI core:status
+assert_success   "core:update --migrate --quiet prints nothing when all goes well" \
+    bash -c "set -o pipefail; bytes=\$($CLI core:update 4.2.1 --force --migrate --quiet 2>&1 | wc -c) && test \"\$bytes\" -eq 0"
+assert_success   "core:update --migrate leaves Omeka S ready"           $CLI core:status --is-ready
+assert_output_is "core:migrate records the installed version (#241)" "4.2.1"  $CLI core:version --installed
+assert_success   "module:list works again"                              $CLI module:list
 assert_success "core:migrate --quiet prints nothing" \
     bash -c "set -o pipefail; bytes=\$($CLI core:migrate --quiet 2>&1 | wc -c) && test \"\$bytes\" -eq 0"
 assert_success "core:download --quiet prints nothing" \

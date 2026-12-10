@@ -46,9 +46,12 @@ omeka-s-cli core:status --json | jq -r '.needsMigration'
 test "$(omeka-s-cli core:status --json | jq -r '.needsMigration')" = false
 
 # --8<-- [start:update]
-omeka-s-cli core:update
-omeka-s-cli core:migrate
+omeka-s-cli core:update --migrate
 # --8<-- [end:update]
+
+# --8<-- [start:migrate]
+omeka-s-cli core:migrate
+# --8<-- [end:migrate]
 omeka-s-cli core:status --is-ready
 
 # --8<-- [start:base-path]

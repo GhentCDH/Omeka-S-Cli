@@ -4,6 +4,7 @@ namespace OSC\Omeka;
 
 use Exception;
 use OSC\Cli\Reporter;
+use OSC\Exceptions\OmekaNeedsMigrationException;
 use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Helper\OmekaVersion;
 use OSC\Helper\Path;
@@ -127,6 +128,25 @@ class OmekaContext
     {
         $instance = $this->bootstrappedInstance();
         $instance->assertInstalled();
+        $this->elevatePrivileges($instance);
+
+        return $instance;
+    }
+
+    /**
+     * The running Omeka S, ready to work on: installed, no database migrations pending
+     * ({@see OmekaInstance::assertReady()}), with the identity of an active global administrator. What every
+     * command works on (AbstractCommand::getOmekaInstance(), extension commands); only core:migrate takes
+     * installedInstance().
+     *
+     * @throws OmekaNotInstalledException   When Omeka S is not installed
+     * @throws OmekaNeedsMigrationException When database migrations are pending
+     * @throws Exception                    When no administrator identity can be set
+     */
+    public function readyInstance(): OmekaInstance
+    {
+        $instance = $this->bootstrappedInstance();
+        $instance->assertReady();
         $this->elevatePrivileges($instance);
 
         return $instance;

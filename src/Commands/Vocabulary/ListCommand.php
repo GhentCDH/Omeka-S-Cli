@@ -15,7 +15,7 @@ class ListCommand extends AbstractVocabularyCommand
     public function execute(): void
     {
         // Get Omeka instance and API
-        $omekaInstance = $this->getBootstrappedOmekaInstance();
+        $omekaInstance = $this->getOmekaInstance();
         $api = $omekaInstance->getApi();
 
         // Prepare query parameters
