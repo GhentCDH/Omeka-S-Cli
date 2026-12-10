@@ -109,12 +109,28 @@ A customised `.htaccess` is replaced by the release's; the previous one is saved
 `.htaccess.bak-<date-time>`, so you can merge your changes back. Add `--backup` to keep the replaced
 files under `~/.omeka-s-cli/backups/core/<version>/<date-time>/` instead of deleting them.
 
+Add `--migrate` to apply the database changes right after the update:
+
 ```bash
 --8<-- "docs/examples/core.sh:update"
 ```
 
 !!! tip "Back up first"
     Take a database dump and a copy of the Omeka S directory before updating a production instance.
+
+## Apply database migrations
+
+After the code is updated without `--migrate`, the database is behind: `core:status` reports
+`needs_migration`. Until the migrations have run, every command that works on the installation
+(modules, themes, users, sites, items, settings, ...) refuses to start and asks you to run
+`core:migrate`. Only the `core:*` commands still work.
+
+```bash
+--8<-- "docs/examples/core.sh:migrate"
+```
+
+A release without database changes needs no migration; `core:migrate` then only records the new
+version, so `core:version --installed` shows it.
 
 ## Work outside the Omeka S directory
 

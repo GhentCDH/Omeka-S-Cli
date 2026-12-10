@@ -264,8 +264,11 @@ run              "make the core backup directory writable again"         bash -c
 assert_success   "the next core:update --quiet reports the leftover (exit 0)" \
     bash -c "out=\$($CLI core:update 4.2.1 --force --quiet 2>&1) && echo \"\$out\" | grep -q 'was left at'"
 run              "remove the leftover staging directories"               bash -c "rm -rf /var/www/omeka-s/.omeka-s-cli-update-* /var/www/.omeka-s-cli-update-*"
-assert_success   "core:update --quiet prints nothing when all goes well" \
-    bash -c "set -o pipefail; bytes=\$($CLI core:update 4.2.1 --force --quiet 2>&1 | wc -c) && test \"\$bytes\" -eq 0"
+assert_success   "core:update --migrate --quiet prints nothing when all goes well" \
+    bash -c "set -o pipefail; bytes=\$($CLI core:update 4.2.1 --force --migrate --quiet 2>&1 | wc -c) && test \"\$bytes\" -eq 0"
+assert_success   "core:update --migrate leaves Omeka S ready"           $CLI core:status --is-ready
+assert_output_is "core:migrate records the installed version (#241)" "4.2.1"  $CLI core:version --installed
+assert_success   "module:list works again"                              $CLI module:list
 assert_success "core:migrate --quiet prints nothing" \
     bash -c "set -o pipefail; bytes=\$($CLI core:migrate --quiet 2>&1 | wc -c) && test \"\$bytes\" -eq 0"
 assert_success "core:download --quiet prints nothing" \

@@ -25,10 +25,11 @@ class UpdateCommand extends AbstractCommand
         $this->option('-f --force', 'Force download', 'boolval', false);
         $this->option('-s --skip-version-check', 'Skip installed version check', 'boolval', false);
         $this->option('--backup', 'Keep the replaced core files in ~/.omeka-s-cli/backups/core/<version>/<date-time>/ (deleted otherwise)', 'boolval', false);
+        $this->option('--migrate', 'Run core:migrate after the update (in a new process: this one still has the previous core loaded)', 'boolval', false);
         $this->option('--stage-dir', 'Directory to stage the new core files in, outside every web root and on the same filesystem as Omeka S (default: next to the Omeka S directory, or inside it)');
     }
 
-    public function execute(?string $versionNumber, ?bool $force, ?bool $skipVersionCheck, ?bool $backup = false, ?string $stageDir = null): void
+    public function execute(?string $versionNumber, ?bool $force, ?bool $skipVersionCheck, ?bool $backup = false, ?string $stageDir = null, ?bool $migrate = false): void
     {
         // Get the latest version if no version number is provided
         if (!$versionNumber) {
@@ -149,6 +150,16 @@ class UpdateCommand extends AbstractCommand
         }
 
         $this->success("Omeka S core updated to version {$versionNumber}.");
+
+        if (!$migrate) {
+            $this->note('Run core:migrate to finish the update.');
+            return;
+        }
+        // a new process: this one has the previous core's classes loaded
+        $exitCode = $this->runInNewProcess(['core:migrate'], ['nested' => true]);
+        if ($exitCode !== 0) {
+            throw new Exception("Omeka S core updated to {$versionNumber}, but core:migrate failed (exit code {$exitCode}). Run core:migrate.");
+        }
     }
 
     /**
