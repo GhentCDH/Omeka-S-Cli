@@ -3,6 +3,7 @@ vendor
 data
 .env
 /assets/blueprints/
+/tests/fixtures/spec/
 /vendor-bin/*/composer.lock
 /site/
 /build/

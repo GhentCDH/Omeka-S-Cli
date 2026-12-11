@@ -1,23 +1,26 @@
 {
     "$schema": "https://omeka-s-contrib.github.io/omeka-s-blueprints/schema/v0/blueprint-schema.json",
-    "meta": { "title": "Content", "description": "Item sets and items, in both notations." },
-    // the shared format: a few fields, written in the blueprint
-    "itemSets": [ { "title": "Postcards", "description": "Postcards of the town" } ],
+    "meta": { "title": "Content", "description": "Item sets and items, in the shared format and the CLI's own entries." },
+    "itemSets": [
+        // a few fields, written in the blueprint
+        { "title": "Postcards", "description": "Postcards of the town" },
+        // a portable JSON-LD file, as item-set:export writes it
+        { "source": "./content/item-sets/photographs.jsonld", "title": "Photographs" }
+    ],
     "items": [
         { "title": "Market square", "creator": "Anonymous", "itemSets": ["Postcards"], "sites": ["collections"],
-          "media": [ { "url": "./content/media/market.png", "title": "Front" } ] }
+          "media": [ { "url": "./content/media/market.png", "title": "Front" } ] },
+        { "source": "./content/items/harbour.jsonld", "title": "Harbour at dawn",
+          "media": [ { "url": "./content/media/harbour.png", "altText": "A harbour at dawn" } ] }
     ],
-    // the CLI's own entries: a portable JSON-LD file per resource, or only a title
+    // the CLI's own entries: a title only, and media of any ingester
     "x-omeka-s-cli": {
-        "itemSets": [ { "source": "./content/item-sets/photographs.jsonld", "title": "Photographs" } ],
         "items": [
-            { "source": "./content/items/harbour.jsonld", "title": "Harbour at dawn",
-              "media": [
-                  { "ingester": "upload", "source": "./content/media/harbour.png", "altText": "A harbour at dawn" },
-                  { "ingester": "html", "source": "<p>Glass plate negative.</p>" }
-              ] },
             { "title": "Street at night", "itemSets": ["Photographs"],
-              "media": [ { "ingester": "upload", "source": "./content/media/street.png" } ] }
+              "media": [
+                  { "ingester": "upload", "source": "./content/media/street.png" },
+                  { "ingester": "html", "source": "<p>Glass plate negative.</p>" }
+              ] }
         ]
     }
 }

@@ -3,6 +3,7 @@ namespace OSC\Blueprint;
 
 use Closure;
 use Exception;
+use OSC\Addon\AddonVersion;
 use OSC\Helper\ResourceFetcher;
 use Otar\JSONC;
 use OSC\Helper\UrlCredentials;
@@ -30,12 +31,14 @@ use OSC\Source\SourceForm;
  * blueprint and the files it imports by relative path; the file's own folder for a file imported by
  * an absolute URL or gh:/gl:. So a blueprint can never reach an arbitrary local file.
  *
- * De-duplication: within a resolved list, entries sharing a natural identity (module/theme `name`,
- * file `destination`, vocabulary `namespaceUri`, resource-template `label`, user `email`, site
- * `slug`, item/item-set `title`) collapse into the first occurrence: a later entry is shallow-merged
- * into it and the entry keeps its first position (so module install order is stable). When such a
- * merge actually changes the value, an advisory warning is recorded (see takeWarnings()), so
- * intentional layering keeps working while an accidental duplicate stays visible.
+ * De-duplication (spec v0.2.0, "Duplicates merge into the first"): within a resolved list, entries
+ * sharing an identity, compared without case (module/theme `name`, vocabulary `namespaceUri`, user
+ * `email`, and, only when the entry gives it, resource-template `label`, site `slug`, item/item-set
+ * `title`; files have none) collapse into the first occurrence: a later entry is shallow-merged into
+ * it and the entry keeps its first position (so module install order is stable). A simple and a
+ * `source` content entry do not merge: the later one replaces the first, in its position. When that
+ * changes the value, an advisory warning is recorded (see takeWarnings()), so intentional layering
+ * keeps working while an accidental duplicate stays visible.
  */
 class BlueprintLoader
 {
@@ -101,8 +104,34 @@ class BlueprintLoader
                 return new Blueprint($blueprint);
             }
             $resolved = $this->resolve($blueprint, $document);
+            $this->warnAboutTheCoreSource($resolved);
             return new Blueprint($resolved, array_values(array_unique($this->fileSources)));
         });
+    }
+
+    /**
+     * Advisories about the core source: the CLI's own key is deprecated now that the spec has
+     * install.source; a release ZIP named for another version than preferredVersions.omeka (the ZIP
+     * wins, as the spec says).
+     */
+    private function warnAboutTheCoreSource(array $blueprint): void
+    {
+        if (isset($blueprint['x-omeka-s-cli']['install']['source'])) {
+            $this->warnings[] = isset($blueprint['install']['source'])
+                ? SourceFields::CORE_SOURCE . ' and the deprecated ' . SourceFields::EXTENSION_CORE_SOURCE . ' are both given: '
+                    . SourceFields::CORE_SOURCE . ' is used.'
+                : SourceFields::EXTENSION_CORE_SOURCE . ' is deprecated: use ' . SourceFields::CORE_SOURCE . '.';
+        }
+        $installSource = (new Blueprint($blueprint))->installSource();
+        $preferred = $blueprint['preferredVersions']['omeka'] ?? null;
+        if ($installSource === null || !is_string($preferred)
+            || preg_match('/\Aomeka-s-(\d+\.\d+\.\d+)\.zip\z/i', basename($installSource), $m) !== 1) {
+            return;
+        }
+        if (!AddonVersion::equals($m[1], $preferred)) {
+            $this->warnings[] = SourceFields::CORE_SOURCE . " is Omeka S {$m[1]}, preferredVersions.omeka says {$preferred}: "
+                . SourceFields::CORE_SOURCE . ' is installed.';
+        }
     }
 
     /**
@@ -488,7 +517,7 @@ class BlueprintLoader
         if (!is_array($entry)) {
             return $entry;
         }
-        $name = $this->identityLabel($entry, $key);
+        $name = $this->entryLabel($entry, $key);
         return $this->resolveFields($entry, $source, SourceFields::forList($key), $name !== '' ? "{$key} '{$name}'" : $key);
     }
 
@@ -518,7 +547,7 @@ class BlueprintLoader
                 }
                 continue;
             }
-            // an empty source is left to the schema (blueprint:export writes one as a placeholder)
+            // an empty source is left to the schema, which rejects it
             if (!isset($entry[$field]) || !is_string($entry[$field]) || $entry[$field] === '') {
                 continue;
             }
@@ -590,12 +619,16 @@ class BlueprintLoader
             }
 
             $position = $positions[$id];
-            [$earlier, $merged] = $this->merge($result[$position], $entry);
+            // entries of different forms (a simple entry and a `source` entry) do not merge: the later
+            // one replaces the first as a whole, in the first position
+            $isReplaced = self::form($result[$position], $key) !== self::form($entry, $key);
+            [$earlier, $merged] = $isReplaced ? [$result[$position], $entry] : $this->merge($result[$position], $entry);
             // a later entry that changes the value updates the earlier one; record it so an accidental
             // duplicate is visible while intentional layering still works
             if ($merged != $earlier) {
-                $label = $this->identityLabel($entry, $key);
-                $this->warnings[] = "{$key}: '{$label}' is declared more than once; the later definition updates the earlier one.";
+                $label = $this->identityValue($entry, $key);
+                $what = $isReplaced ? 'replaces' : 'updates';
+                $this->warnings[] = "{$key}: '{$label}' is declared more than once; the later definition {$what} the earlier one.";
             }
             $result[$position] = $merged;
         }
@@ -618,13 +651,27 @@ class BlueprintLoader
         return [$earlier, array_merge($earlier, $later)];
     }
 
-    private function identity(mixed $entry, string $key): string
+    /** The form of a content entry ('source' or 'simple'); every other entry has one form. */
+    private static function form(mixed $entry, string $key): string
     {
-        return strtolower($this->identityLabel($entry, $key));
+        if (!in_array($key, ['itemSets', 'items'], true)) {
+            return '';
+        }
+        return is_array($entry) && isset($entry['source']) ? 'source' : 'simple';
     }
 
-    /** The natural-identity value of an entry, in its original casing (for messages). */
-    private function identityLabel(mixed $entry, string $key): string
+    /** The identity entries merge on, compared without case; '' when the entry has none. */
+    private function identity(mixed $entry, string $key): string
+    {
+        return strtolower($this->identityValue($entry, $key));
+    }
+
+    /**
+     * The identity of an entry as the spec defines it (v0.2.0, "Duplicates merge into the first"): a
+     * field the entry gives in the blueprint that identifies the record in Omeka S, in its original
+     * casing; '' when it has none (files never have one).
+     */
+    private function identityValue(mixed $entry, string $key): string
     {
         if (is_string($entry)) {
             // bare string form (module/theme name)
@@ -635,13 +682,28 @@ class BlueprintLoader
         }
         $field = match ($key) {
             'modules', 'themes'   => $entry['name'] ?? '',
-            'files'               => $entry['destination'] ?? '',
             'vocabularies'        => $entry['namespaceUri'] ?? '',
-            'resourceTemplates'   => $entry['label'] ?? $entry['source'] ?? '',
+            'resourceTemplates'   => $entry['label'] ?? '',
             'users'               => $entry['email'] ?? '',
-            'sites'               => $entry['slug'] ?? $entry['title'] ?? '',
+            'sites'               => $entry['slug'] ?? '',
             'itemSets', 'items'   => $entry['title'] ?? '',
             default               => '',
+        };
+        return is_string($field) ? $field : '';
+    }
+
+    /** What names an entry in messages: its identity, else a field that tells it apart. */
+    private function entryLabel(mixed $entry, string $key): string
+    {
+        $identity = $this->identityValue($entry, $key);
+        if ($identity !== '' || !is_array($entry)) {
+            return $identity;
+        }
+        $field = match ($key) {
+            'files'             => $entry['destination'] ?? '',
+            'resourceTemplates' => $entry['source'] ?? '',
+            'sites'             => $entry['title'] ?? '',
+            default             => '',
         };
         return is_string($field) ? $field : '';
     }

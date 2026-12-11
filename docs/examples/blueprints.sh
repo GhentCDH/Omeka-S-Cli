@@ -103,9 +103,9 @@ omeka-s-cli blueprint:export --include site-permissions | grep -v '^//' | jq -e 
 # --8<-- [start:deploy-content]
 omeka-s-cli blueprint:deploy ~/blueprints/content.blueprint.jsonc --skip core --force
 # --8<-- [end:deploy-content]
-omeka-s-cli item:list --json | jq -e 'any(.[]; .title == "Harbour at dawn" and .media == 2 and .itemSets == 1)
+omeka-s-cli item:list --json | jq -e 'any(.[]; .title == "Harbour at dawn" and .media == 1 and .itemSets == 1)
     and any(.[]; .title == "Market square" and .media == 1 and .itemSets == 1)
-    and any(.[]; .title == "Street at night" and .media == 1 and .itemSets == 1)' > /dev/null
+    and any(.[]; .title == "Street at night" and .media == 2 and .itemSets == 1)' > /dev/null
 omeka-s-cli item:list --site collections --json | jq -e 'any(.[]; .title == "Market square")' > /dev/null
 # a second deploy skips what exists
 omeka-s-cli blueprint:deploy ~/blueprints/content.blueprint.jsonc --skip core --force 2>&1 | grep -q "Item 'Harbour at dawn' already exists"
@@ -120,7 +120,7 @@ omeka-s-cli item:list --json | jq -e 'any(.[]; .title == "Letter to the mayor" a
 # without onError the same entry stops the deploy
 mkdir -p "$SCRATCH_DIR/content-fail/content/items"
 cp ~/blueprints/content/items/sketch.jsonld "$SCRATCH_DIR/content-fail/content/items/"
-grep -v '^ *//' ~/blueprints/content-skip.blueprint.jsonc | jq 'del(."x-omeka-s-cli".items[1].onError)' \
+grep -v '^ *//' ~/blueprints/content-skip.blueprint.jsonc | jq 'del(.items[1].onError)' \
     > "$SCRATCH_DIR/content-fail/blueprint.json"
 failure_output omeka-s-cli blueprint:deploy "$SCRATCH_DIR/content-fail/blueprint.json" --skip core --force \
     | grep 'dcterms:identifier = "set-sketches" not found' > /dev/null
@@ -135,7 +135,7 @@ ls ~/content/items/*.jsonld > /dev/null
 omeka-s-cli blueprint:bundle ~/blueprints/site.blueprint.jsonc ~/bundle
 # --8<-- [end:bundle]
 jq -e '[.. | objects | .source? // empty | select(startswith("./") | not)] | length == 0' ~/bundle/blueprint.json
-jq -e '."x-omeka-s-cli".install.source | startswith("./core/omeka-s-")' ~/bundle/blueprint.json
+jq -e '.install.source | startswith("./core/omeka-s-")' ~/bundle/blueprint.json
 
 # --8<-- [start:validate-self-contained]
 omeka-s-cli blueprint:validate ~/bundle/blueprint.json --self-contained

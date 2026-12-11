@@ -1417,6 +1417,23 @@ assert_output_is "an entry's sites (by title) replace its file's sites" "bp-arch
 assert_output_contains "a second deploy skips what exists"               "already exists"   $CLI blueprint:deploy $CONTENT_BP --skip core --force
 assert_output_is "a second deploy adds no items"                           "$CONTENT_ITEMS"   bash -c "$CLI item:list --limit 1000 --json | jq 'length'"
 assert_success "--skip items skips the items phase"                        bash -c "$CLI blueprint:deploy $CONTENT_BP --skip core,items --force 2>&1 | grep -q 'Items.*skipped (--skip)'"
+# the shared format's source entries (spec v0.2.0): a portable JSON-LD file with title, sites and media
+SOURCES_BP=/app/omeka-s-cli/examples/blueprint/content-sources.blueprint.jsonc
+assert_success "blueprint:validate accepts shared source entries"           $CLI blueprint:validate $SOURCES_BP
+assert_success "blueprint:deploy imports shared source entries"             $CLI blueprint:deploy $SOURCES_BP --skip core --force
+assert_success "the source item set and both items are there" \
+    bash -c "set -o pipefail; $CLI item:list --limit 1000 --json | jq -e '[.[] | select((.title == \"BP Harbour\" and .media == 1 and .itemSets == 1) or (.title == \"BP Street\" and .itemSets == 1))] | length == 2'"
+assert_output_is "a shared source item gets its sites" "bp-harbour-site" \
+    bash -c "echo \"select group_concat(s.slug) from item_site i join site s on s.id = i.site_id join resource r on r.id = i.item_id where r.title = 'BP Harbour'\" | mysql --raw -u root -proot -h db -N omeka"
+SOURCES_ITEMS=""
+if [[ $SECTION_SKIP -eq 0 ]]; then SOURCES_ITEMS=$($CLI item:list --limit 1000 --json 2>/dev/null | jq 'length'); fi
+assert_output_contains "a second deploy skips the source entries"           "already exists"   $CLI blueprint:deploy $SOURCES_BP --skip core --force
+assert_output_is "a second deploy adds no source items"                     "$SOURCES_ITEMS"   bash -c "$CLI item:list --limit 1000 --json | jq 'length'"
+run            "remove a sources bundle left by an earlier run"             rm -rf /tmp/bp-sources-bundle
+assert_success "blueprint:bundle bundles shared source entries"             $CLI blueprint:bundle $SOURCES_BP /tmp/bp-sources-bundle
+assert_success "the sources bundle holds the files and is self-contained" \
+    bash -c "test -f /tmp/bp-sources-bundle/items/bp-harbour.jsonld && test -f /tmp/bp-sources-bundle/item-sets/bp-photographs.jsonld && test -f /tmp/bp-sources-bundle/media/pixel.png && $CLI blueprint:validate /tmp/bp-sources-bundle/blueprint.json --self-contained"
+run            "remove the sources bundle"                                  rm -rf /tmp/bp-sources-bundle
 # onError: skip leaves a failing entry out, the deploy goes on and succeeds; without it the deploy stops
 SKIP_BP=/app/omeka-s-cli/examples/blueprint/content-skip.blueprint.jsonc
 assert_output_contains "blueprint:validate warns about an undeclared item set" "item set 'BP Nowhere' is not declared"   $CLI blueprint:validate $SKIP_BP
@@ -1562,11 +1579,32 @@ assert_output_is "the permission went to the matched site" "viewer"        bash 
 assert_output_is "the site with that id kept its role" "admin"             bash -c "$CLI site:list-permissions bp-site-a --json | jq -r '.[] | select(.email==\"bp-site-editor@example.com\") | .role'"
 run            "delete the colliding site"                                 bash -c "$CLI site:list --json | jq -r '.[] | select(.title==\"Blueprint Collide\") | .id' | xargs -r -n1 $CLI site:delete"
 
+# sites[].assignNewItems (spec v0.2.0): on create, with --update when given, and in the export
+if [[ $SECTION_SKIP -eq 0 ]]; then
+    mkdir -p /tmp/bp-assign
+    printf '{ "sites": [ { "title": "BP No New Items", "slug": "bp-no-new-items", "assignNewItems": false } ] }' > /tmp/bp-assign/off.blueprint.json
+    printf '{ "sites": [ { "title": "BP No New Items", "slug": "bp-no-new-items" } ] }' > /tmp/bp-assign/unset.blueprint.json
+    printf '{ "sites": [ { "title": "BP No New Items", "slug": "bp-no-new-items", "assignNewItems": true } ] }' > /tmp/bp-assign/on.blueprint.json
+fi
+run            "delete an assignNewItems site left by an earlier run"        $CLI site:delete bp-no-new-items --ignore-not-found
+ASSIGN_SQL="echo \"select assign_new_items from site where slug = 'bp-no-new-items'\" | mysql --raw -u root -proot -h db -N omeka"
+assert_success "blueprint:deploy creates a site with assignNewItems: false"  $CLI blueprint:deploy /tmp/bp-assign/off.blueprint.json --skip core --force
+assert_output_is "the new site takes no new items" "0"                       bash -c "$ASSIGN_SQL"
+assert_output_contains "the export writes assignNewItems: false" '"assignNewItems": false' \
+    bash -c "$CLI blueprint:export | grep -v '^//' | jq '.sites[] | select(.slug == \"bp-no-new-items\")'"
+assert_success "blueprint:deploy --update without the key"                   $CLI blueprint:deploy /tmp/bp-assign/unset.blueprint.json --skip core --force --update
+assert_output_is "without the key the site is left as it is" "0"             bash -c "$ASSIGN_SQL"
+assert_success "blueprint:deploy --update with assignNewItems: true"         $CLI blueprint:deploy /tmp/bp-assign/on.blueprint.json --skip core --force --update
+assert_output_is "--update starts assigning new items" "1"                   bash -c "$ASSIGN_SQL"
+run            "delete the assignNewItems site"                              bash -c "$CLI site:delete bp-no-new-items && rm -rf /tmp/bp-assign"
+
 # export the live instance and check the result round-trips through validate
 assert_success "blueprint:export writes a blueprint"                        bash -c "$CLI blueprint:export /tmp/exported.blueprint.jsonc"
 run    "make a read-only directory"  bash -c "rm -rf /tmp/osc-readonly && mkdir /tmp/osc-readonly && chmod 0555 /tmp/osc-readonly"
 assert_output_contains "blueprint:export to an unwritable file names the reason" "Permission denied"  $CLI blueprint:export /tmp/osc-readonly/x.jsonc
 assert_success "the exported blueprint validates"                          $CLI blueprint:validate /tmp/exported.blueprint.jsonc
+assert_output_contains "a vocabulary without a known source is listed in the header, to complete" '//   {"prefix":' \
+    $CLI blueprint:export
 assert_output_contains "the export captures an installed module" "Common"   $CLI blueprint:export
 assert_output_contains "the export captures a site" '"slug": "bp-site-a"'  $CLI blueprint:export
 # site permissions (and the users they name) are exported only with --include site-permissions
@@ -1622,6 +1660,11 @@ assert_output_contains "blueprint:bundle refuses a git source" "can't be bundled
 assert_success "a refused git bundle leaves no directory behind"           test ! -e /tmp/bp-bundle-git
 assert_success "blueprint:bundle writes a bundle"                          $CLI blueprint:bundle "$BUNDLE_SRC/site.blueprint.json" "$BUNDLE"
 assert_success "the bundle holds the core release"                         test -f "$BUNDLE/core/omeka-s-$OMEKA_VERSION.zip"
+assert_success "the bundle names the core in install.source"                jq -e ".install.source == \"./core/omeka-s-$OMEKA_VERSION.zip\" and (.\"x-omeka-s-cli\".install.source == null)" "$BUNDLE/blueprint.json"
+run            "write a blueprint with the deprecated core source key"      bash -c "jq '.\"x-omeka-s-cli\" = {install: {source: .install.source}} | del(.install.source) | if .install == {} then del(.install) else . end' $BUNDLE/blueprint.json > $BUNDLE/deprecated.blueprint.json"
+assert_output_contains "the deprecated core source key still works, with a warning" "x-omeka-s-cli.install.source is deprecated: use install.source." \
+    $CLI blueprint:validate "$BUNDLE/deprecated.blueprint.json" --self-contained
+run            "remove the deprecated-key blueprint"                        rm -f "$BUNDLE/deprecated.blueprint.json"
 assert_output_is "the ZIP module became a local zip" "true"                bash -c "jq -r '.modules[1].source | startswith(\"./modules/CustomVocab-\")' $BUNDLE/blueprint.json"
 assert_success "the bundled module ZIP is the release, unchanged" \
     bash -c "curl -fsSL -o /tmp/bp-customvocab.zip $CUSTOMVOCAB_ZIP && cmp /tmp/bp-customvocab.zip $BUNDLE/modules/CustomVocab-2.1.0.zip; rc=\$?; rm -f /tmp/bp-customvocab.zip; exit \$rc"

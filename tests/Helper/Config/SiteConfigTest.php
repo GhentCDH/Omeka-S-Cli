@@ -97,8 +97,9 @@ class SiteConfigTest extends TestCase
         $this->assertSame(['title' => 'My Site'], SiteConfig::fromArray(['title' => 'My Site'])->toArray());
     }
 
-    public function testToArrayKeepsNonDefaultsAndNeverEmitsAssignNewItems(): void
+    public function testToArrayKeepsNonDefaults(): void
     {
+        // spec v0.2.0 (#12): assignNewItems is a blueprint field; false is written, the default true is not
         $config = SiteConfig::fromArray([
             'title' => 'My Site',
             'slug' => 'my-site',
@@ -114,7 +115,13 @@ class SiteConfigTest extends TestCase
             'summary' => 'About it',
             'theme' => 'foundation',
             'isPublic' => false,
+            'assignNewItems' => false,
         ], $config->toArray());
+    }
+
+    public function testToArrayOmitsTheDefaultAssignNewItems(): void
+    {
+        $this->assertSame(['title' => 'My Site'], SiteConfig::fromArray(['title' => 'My Site', 'assignNewItems' => true])->toArray());
     }
 
     public function testForUpdateEmitsOnlyTheGivenFields(): void

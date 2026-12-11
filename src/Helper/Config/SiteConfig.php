@@ -189,8 +189,8 @@ class SiteConfig
     }
 
     /**
-     * The canonical blueprint shape: omits null fields and the defaults (theme 'default', public).
-     * assignNewItems is not part of the blueprint schema, so it is never emitted.
+     * The canonical blueprint shape: omits null fields and the defaults (theme 'default', public,
+     * assignNewItems true).
      *
      * @return array<string,mixed>
      */
@@ -203,6 +203,7 @@ class SiteConfig
             'summary' => $this->summary,
             'theme' => $this->theme === self::DEFAULT_THEME ? null : $this->theme,
             'isPublic' => $this->isPublic ? null : false,
+            'assignNewItems' => $this->assignNewItems === false ? false : null,
         ];
 
         return array_filter($config, fn($v) => $v !== null);

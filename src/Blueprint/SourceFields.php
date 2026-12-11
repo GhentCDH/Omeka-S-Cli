@@ -24,11 +24,14 @@ final class SourceFields
     public const EXTENSION_ITEMS = 'x-omeka-s-cli.items';
     public const EXTENSION_ITEM_SETS = 'x-omeka-s-cli.itemSets';
 
+    /** Where the Omeka S release ZIP is declared (spec v0.2.0, #23). */
+    public const CORE_SOURCE = 'install.source';
+
     /**
-     * Where the Omeka S release ZIP is declared. It lives in the CLI's extension key until the
-     * blueprint spec defines install.source; moving it is a change of this path only.
+     * Where the CLI declared it before the spec had install.source: still read, deprecated
+     * (Blueprint::installSource() prefers CORE_SOURCE; the loader warns).
      */
-    public const CORE_SOURCE = 'x-omeka-s-cli.install.source';
+    public const EXTENSION_CORE_SOURCE = 'x-omeka-s-cli.install.source';
 
     /**
      * List key => [item field => kind]. A dotted key is a list inside an object; a field `a[].b` is
@@ -40,13 +43,15 @@ final class SourceFields
         'files'                   => ['source' => self::FILE],
         'vocabularies'            => ['source' => self::VOCABULARY],
         'resourceTemplates'       => ['source' => self::TEMPLATE],
-        'items'                   => ['media[].url' => self::MEDIA],
+        'itemSets'                => ['source' => self::ITEM_SET],
+        'items'                   => ['source' => self::ITEM, 'media[].url' => self::MEDIA],
         self::EXTENSION_ITEM_SETS => ['source' => self::ITEM_SET],
         self::EXTENSION_ITEMS     => ['source' => self::ITEM, 'media[].source' => self::MEDIA],
     ];
 
     /** Dotted object path => [field => kind]. */
     private const OBJECTS = [
+        'install' => ['source' => self::CORE],
         'x-omeka-s-cli.install' => ['source' => self::CORE],
     ];
 
@@ -74,6 +79,12 @@ final class SourceFields
         }
         $value = $media[$field] ?? null;
         return is_string($value) && SourceForm::of($value) !== SourceForm::Url;
+    }
+
+    /** @return array<string,array<string,string>> list key (dotted for a list inside an object) => [field => kind] */
+    public static function lists(): array
+    {
+        return self::LISTS;
     }
 
     /** @return array<string,array<string,string>> dotted object path => [field => kind] */

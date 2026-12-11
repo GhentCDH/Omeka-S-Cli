@@ -10,6 +10,8 @@ use OSC\Cache;
 use OSC\Helper\Config\ItemImportConfig;
 use OSC\Helper\Config\SiteConfig;
 use OSC\Helper\ResourceFetcher;
+use OSC\Helper\UrlCredentials;
+use OSC\Source\SourceForm;
 use Throwable;
 
 /**
@@ -40,7 +42,7 @@ class BlueprintValidator implements DocumentValidator
      * Where the schema is downloaded from: an exact release, never the floating major, so a new spec
      * release cannot change what a shipped CLI accepts. Bump it on purpose, in a CLI release.
      */
-    public const SCHEMA_SOURCE = 'https://omeka-s-contrib.github.io/omeka-s-blueprints/schema/v0.1.0/blueprint-schema.json';
+    public const SCHEMA_SOURCE = 'https://omeka-s-contrib.github.io/omeka-s-blueprints/schema/v0.2.0/blueprint-schema.json';
 
     /** Resolved schema content (from the source or its cache); false until resolved, null when unavailable */
     private string|false|null $schemaContent = false;
@@ -55,17 +57,10 @@ class BlueprintValidator implements DocumentValidator
         'resource-templates' => 'resourceTemplateList',
         'settings'           => 'settings',
         'users'              => 'userList',
+        'sites'              => 'siteList',
         'items'              => 'itemList',
         'itemSets'           => 'itemSetList',
         'item-sets'          => 'itemSetList',
-    ];
-
-    /**
-     * Partial types whose list has no $def in the schema (yet): each entry is validated against the
-     * item $def instead. Proposed upstream as a `siteList` def.
-     */
-    private const PARTIAL_ITEM_DEFS = [
-        'sites' => 'site',
     ];
 
     /** @var string[] Advisories of the last validateBlueprint(), see takeWarnings() */
@@ -101,20 +96,9 @@ class BlueprintValidator implements DocumentValidator
     public function validateDocument(mixed $data, ?string $type): array
     {
         if ($type === null) {
-            if (is_array($data) && isset($data['sites']) && is_array($data['sites'])) {
-                // the shared schema's sites list has no $import entry yet: a stand-in keeps the indexes of
-                // the other entries; the imported file is validated on its own
-                $data['sites'] = array_map(fn($site) => self::isImport($site) ? ['title' => '$import'] : $site, $data['sites']);
-            }
             return $this->validateAgainst($data, self::SCHEMA_ID);
         }
         return $this->validatePartial($data, $type);
-    }
-
-    /** Whether a list entry is only an `$import` reference. */
-    private static function isImport(mixed $entry): bool
-    {
-        return is_array($entry) && array_keys($entry) === ['$import'] && is_string($entry['$import']);
     }
 
     /**
@@ -153,39 +137,12 @@ class BlueprintValidator implements DocumentValidator
      */
     public function validatePartial(mixed $data, string $type): array
     {
-        if (isset(self::PARTIAL_ITEM_DEFS[$type])) {
-            return $this->validateItems($data, $type, self::PARTIAL_ITEM_DEFS[$type]);
-        }
         $def = self::PARTIAL_DEFS[$type] ?? null;
         if ($def === null) {
-            $known = implode(', ', array_keys(self::PARTIAL_DEFS + self::PARTIAL_ITEM_DEFS));
+            $known = implode(', ', array_keys(self::PARTIAL_DEFS));
             throw new Exception("Unknown partial type '{$type}'. Known types: {$known}.");
         }
         return $this->validateAgainst($data, self::SCHEMA_ID . '#/$defs/' . $def);
-    }
-
-    /**
-     * Validate a list partial entry by entry against an item $def, prefixing each error path with the
-     * entry's index.
-     *
-     * @return string[]
-     */
-    private function validateItems(mixed $data, string $type, string $itemDef): array
-    {
-        if (!is_array($data) || !array_is_list($data)) {
-            return ["/: must be a list of {$type}"];
-        }
-        $errors = [];
-        foreach ($data as $i => $entry) {
-            if (self::isImport($entry)) {
-                continue; // followed by the loader, which validates the imported file on its own
-            }
-            foreach ($this->validateAgainst($entry, self::SCHEMA_ID . '#/$defs/' . $itemDef) as $error) {
-                // "/: msg" (the entry itself) becomes "/1: msg"; "/title: msg" becomes "/1/title: msg"
-                $errors[] = '/' . $i . (str_starts_with($error, '/:') ? substr($error, 1) : $error);
-            }
-        }
-        return $errors;
     }
 
     /** The schema copy shipped with the CLI (also inside the PHAR): the offline fallback. */
@@ -290,14 +247,75 @@ class BlueprintValidator implements DocumentValidator
             return [];
         }
 
+        $byPath = [];
+        foreach ((new ErrorFormatter())->format($result->error()) as $pointer => $messages) {
+            // opis percent-encodes the pointer (`/sites/0/%24import`): show and read the keys as written
+            $byPath[implode('/', array_map('rawurldecode', explode('/', (string) $pointer)))] = (array) $messages;
+        }
         $errors = [];
-        foreach ((new ErrorFormatter())->format($result->error()) as $path => $messages) {
+        foreach (self::withReadableSourceErrors($byPath, $data) as $path => $messages) {
             $where = $path === '' ? '/' : $path;
-            foreach ((array) $messages as $message) {
+            foreach ($messages as $message) {
                 $errors[] = "{$where}: {$message}";
             }
         }
         return $errors;
+    }
+
+    /**
+     * A source the schema rejects because it has no form (an absolute path, another scheme, ...) gets
+     * one error that says why (SourceForm::rejection(), on the value as written) in place of a pattern
+     * error per form; the other branches its entry then fails (an `$import` entry, a bare module or
+     * theme name, a content entry with a `source`) are noise, and go.
+     *
+     * @param array<string,string[]> $byPath JSON pointer => messages
+     * @return array<string,string[]>
+     */
+    private static function withReadableSourceErrors(array $byPath, mixed $data): array
+    {
+        foreach (array_keys($byPath) as $path) {
+            $value = self::valueAt($data, $path);
+            $rejection = is_string($value) && preg_match('#/(source|url|\$import)$#', (string) $path) === 1
+                ? SourceForm::rejection($value)
+                : null;
+            if ($rejection === null) {
+                continue;
+            }
+            $byPath[$path] = ["'" . UrlCredentials::redact($value) . "' {$rejection}"];
+            // the alternatives of the entries around it: an `$import` entry, a bare module/theme name, a
+            // content entry with fields only (which takes no `source`)
+            $field = str_replace(['~1', '~0'], ['/', '~'], substr((string) $path, strrpos((string) $path, '/') + 1));
+            $noise = [
+                'The required properties ($import) are missing',
+                'The required properties (source) are missing',
+                'The data (object) must match the type: string',
+                "Additional object properties are not allowed: {$field}",
+            ];
+            foreach ($byPath as $other => $messages) {
+                if ($other !== $path && str_starts_with((string) $path, $other . '/')) {
+                    $byPath[$other] = array_values(array_filter($messages, fn(string $message) => !in_array($message, $noise, true)
+                        // an `$import` entry is a reference: what the entry kinds require does not apply
+                        && !($field === '$import' && str_starts_with($message, 'The required properties ('))));
+                }
+            }
+        }
+        return array_filter($byPath);
+    }
+
+    /** The value at a JSON pointer inside $data (decoded as arrays), or null. */
+    private static function valueAt(mixed $data, string $pointer): mixed
+    {
+        if ($pointer === '') {
+            return $data;
+        }
+        foreach (array_slice(explode('/', $pointer), 1) as $segment) {
+            $segment = str_replace(['~1', '~0'], ['/', '~'], $segment);
+            if (!is_array($data) || !array_key_exists($segment, $data)) {
+                return null;
+            }
+            $data = $data[$segment];
+        }
+        return $data;
     }
 
     /**

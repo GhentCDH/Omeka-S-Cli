@@ -23,14 +23,17 @@ use OSC\Source\HttpUrl;
 /**
  * Download the schema into the bundled location.
  *
- * @param bool $force When false (default) the download is skipped if the local copy already exists.
+ * @param bool $force When false (default) the download is skipped if the local copy already exists and
+ *                    was downloaded from the current BlueprintValidator::SCHEMA_SOURCE (a `.source` stamp
+ *                    next to it records that, so bumping the pin replaces a stale copy).
  * @throws Exception When the schema cannot be fetched (and no local copy is present).
  */
 function osc_fetch_blueprint_schema(bool $force = false): void
 {
     $dest = (new BlueprintValidator())->schemaFile();
+    $stamp = $dest . '.source';
 
-    if (!$force && is_file($dest)) {
+    if (!$force && is_file($dest) && is_file($stamp) && file_get_contents($stamp) === BlueprintValidator::SCHEMA_SOURCE) {
         return;
     }
 
@@ -40,7 +43,7 @@ function osc_fetch_blueprint_schema(bool $force = false): void
     }
 
     $schema = ResourceFetcher::fetch(HttpUrl::fromUrl(BlueprintValidator::SCHEMA_SOURCE));
-    if (file_put_contents($dest, $schema) === false) {
+    if (file_put_contents($dest, $schema) === false || file_put_contents($stamp, BlueprintValidator::SCHEMA_SOURCE) === false) {
         throw new Exception("Could not write schema to: {$dest}");
     }
 }

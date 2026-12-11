@@ -210,8 +210,9 @@ class BundlerTest extends TestCase
         $json = $this->bundled();
 
         $this->assertSame(BlueprintValidator::SCHEMA_ID, $json['$schema']);
-        $this->assertSame(['title' => 'Demo'], $json['install']);
-        $this->assertSame(['install' => ['source' => './core/omeka-s-4.1.1.zip']], $json['x-omeka-s-cli']);
+        // spec v0.2.0 (#23): the bundle writes install.source, never the deprecated extension key
+        $this->assertSame(['title' => 'Demo', 'source' => './core/omeka-s-4.1.1.zip'], $json['install']);
+        $this->assertArrayNotHasKey('x-omeka-s-cli', $json);
         $this->assertContains(self::CORE_URL, $this->downloads);
         $this->assertEquals([
             ['name' => 'Common', 'version' => '1.0.0', 'source' => './modules/Common-1.0.0.zip'],
@@ -242,7 +243,12 @@ class BundlerTest extends TestCase
 
         $this->assertSame([], $loader->takeViolations());
         $this->assertSame([], SelfContainedCheck::violations($bundled, true));
-        $this->assertSame([], (new BlueprintValidator(BlueprintValidator::bundledSchemaPath()))->validateBlueprint($bundled->toArray()));
+        // the schema checks the bundle as written (relative sources); the loaded blueprint holds resolved
+        // (absolute) sources, which only the checks beyond the schema see
+        $validator = new BlueprintValidator(BlueprintValidator::bundledSchemaPath());
+        $written = json_decode(file_get_contents("{$this->dir}/out/blueprint.json"), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([], $validator->validateBlueprint($written));
+        $this->assertSame([], $validator->validateResolved($bundled->toArray()));
     }
 
     public function testRebundlingABundleIsStable(): void
@@ -307,6 +313,34 @@ class BundlerTest extends TestCase
         $this->assertFileExists("{$this->dir}/out/items/a.jsonld");
         $this->assertSame('png', file_get_contents("{$this->dir}/out/media/a.png"));
         $this->assertSame('{"o:title": "P"}', file_get_contents("{$this->dir}/out/item-sets/paintings.jsonld"));
+    }
+
+    public function testSharedSourceEntriesAndTheirMediaAreBundled(): void
+    {
+        // spec v0.2.0 (#14): itemSets[].source and items[].source to item-sets/ and items/, their media to media/
+        $item = "{$this->dir}/fixtures/harbour.jsonld";
+        file_put_contents($item, '{"dcterms:title": [{"type": "literal", "@value": "Harbour"}]}');
+        $png = "{$this->dir}/fixtures/harbour.png";
+        file_put_contents($png, 'png');
+
+        $this->bundler(['https://example.org/sets/photographs.jsonld' => ['{"o:title": "P"}', 'application/ld+json']])
+            ->bundle($this->contentBlueprint([
+                'itemSets' => [['source' => 'https://example.org/sets/photographs.jsonld', 'title' => 'Photographs']],
+                'items' => [['source' => $item, 'sites' => ['collections'], 'media' => [
+                    ['url' => $png, 'title' => 'Photograph'],
+                    ['url' => 'https://example.org/link.jpg'],
+                ]]],
+            ]), "{$this->dir}/out");
+
+        $bundled = $this->bundled();
+        $this->assertSame(['source' => './item-sets/photographs.jsonld', 'title' => 'Photographs'], $bundled['itemSets'][0]);
+        $this->assertSame('./items/harbour.jsonld', $bundled['items'][0]['source']);
+        $this->assertSame(['collections'], $bundled['items'][0]['sites']);
+        $this->assertSame(['url' => './media/harbour.png', 'title' => 'Photograph'], $bundled['items'][0]['media'][0]);
+        $this->assertSame('https://example.org/link.jpg', $bundled['items'][0]['media'][1]['url']);
+        $this->assertFileExists("{$this->dir}/out/items/harbour.jsonld");
+        $this->assertSame('png', file_get_contents("{$this->dir}/out/media/harbour.png"));
+        $this->assertSame('{"o:title": "P"}', file_get_contents("{$this->dir}/out/item-sets/photographs.jsonld"));
     }
 
     public function testRelativeSimpleMediaIsBundled(): void
@@ -696,7 +730,21 @@ class BundlerTest extends TestCase
             'x-omeka-s-cli' => ['install' => ['source' => $core], 'other' => 'kept'],
         ]), "{$this->dir}/out");
 
-        $this->assertSame(['install' => ['source' => './core/my-core.zip'], 'other' => 'kept'], $this->bundled()['x-omeka-s-cli']);
+        // the deprecated key moves to install.source; the rest of x-omeka-s-cli stays
+        $this->assertSame(['source' => './core/my-core.zip'], $this->bundled()['install']);
+        $this->assertSame(['other' => 'kept'], $this->bundled()['x-omeka-s-cli']);
+        $this->assertNotContains(self::CORE_URL, $this->downloads);
+    }
+
+    public function testInstallSourceIsCopied(): void
+    {
+        $core = $this->zip('my-core.zip', ['omeka-s/application/Module.php' => '<?php']);
+        $this->bundler()->bundle(new Blueprint([
+            'preferredVersions' => ['omeka' => '4.1.1'],
+            'install' => ['title' => 'Demo', 'source' => $core],
+        ]), "{$this->dir}/out");
+
+        $this->assertSame(['title' => 'Demo', 'source' => './core/my-core.zip'], $this->bundled()['install']);
         $this->assertNotContains(self::CORE_URL, $this->downloads);
     }
 

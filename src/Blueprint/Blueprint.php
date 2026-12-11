@@ -125,12 +125,18 @@ class Blueprint
 
     /**
      * The Omeka S release ZIP to install from (resolved path or URL), or null to download the release.
-     * Read from SourceFields::CORE_SOURCE.
+     * Read from SourceFields::CORE_SOURCE, else the deprecated SourceFields::EXTENSION_CORE_SOURCE.
      */
     public function installSource(): ?string
     {
+        return $this->stringAt(SourceFields::CORE_SOURCE) ?? $this->stringAt(SourceFields::EXTENSION_CORE_SOURCE);
+    }
+
+    /** The non-empty string at a dotted path of the blueprint, or null. */
+    private function stringAt(string $path): ?string
+    {
         $value = $this->data;
-        foreach (explode('.', SourceFields::CORE_SOURCE) as $key) {
+        foreach (explode('.', $path) as $key) {
             if (!is_array($value) || !isset($value[$key])) {
                 return null;
             }

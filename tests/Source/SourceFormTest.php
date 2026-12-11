@@ -40,6 +40,7 @@ class SourceFormTest extends TestCase
             'mailto:a@example.org' => null,
             'deploy@gitlab.example.org:o/r.git' => SourceForm::RelativePath, 'CleanUrl:3.4' => null,
             'git@:x' => SourceForm::Git, '' => null,
+            '#' => SourceForm::RelativePath, '#x' => SourceForm::RelativePath, '?a' => SourceForm::RelativePath,
             ' https://example.org/M.zip' => null, ' ./a.zip' => null, "\ta.zip" => null, "\u{00a0}a.zip" => null,
             './a.zip ' => SourceForm::RelativePath,
         ];
