@@ -1,0 +1,15 @@
+{
+    "$schema": "https://omeka-s-contrib.github.io/omeka-s-blueprints/schema/v0/blueprint-schema.json",
+    "meta": { "title": "Content sources demo", "description": "Item sets and items from portable JSON-LD files, in the shared format." },
+    "sites": [ { "title": "BP Sources", "slug": "bp-sources" },
+               { "title": "BP Harbour Site", "slug": "bp-harbour-site" } ],
+    // a source entry: the file holds the record; its title names it in the blueprint
+    "itemSets": [ { "source": "./content/item-sets/bp-photographs.jsonld", "title": "BP Photographs" } ],
+    "items": [
+        // sites replace the file's o:site; media as in a simple item
+        { "source": "./content/items/bp-harbour.jsonld", "title": "BP Harbour", "sites": ["bp-harbour-site"],
+          "media": [ { "url": "./content/media/pixel.png", "title": "Photograph" } ] },
+        // a simple item names the source item set by its title
+        { "title": "BP Street", "itemSets": ["BP Photographs"] }
+    ]
+}

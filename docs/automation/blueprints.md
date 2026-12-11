@@ -7,7 +7,7 @@ state. With the database credentials on the command line, the same command also 
 installs Omeka S, so one command takes an empty server to a working site.
 
 The format is the shared [Omeka S blueprint specification](https://omeka-s-contrib.github.io/omeka-s-blueprints/),
-which documents every key. This page explains how omeka-s-cli applies a blueprint; the commands and
+which documents every key. omeka-s-cli validates against its release v0.2.0. This page explains how omeka-s-cli applies a blueprint; the commands and
 their options are on the [Blueprints commands page](../commands/blueprints.md).
 
 ## Write a blueprint
@@ -39,8 +39,10 @@ A few things the specification leaves to the tool:
   differs from the one on disk or you deploy with `--update`.
 - A user without `password` cannot log in until a password is set (for example with *Forgot
   password*). `role` defaults to `author`.
-- A site is identified by its `slug`, or by its title when it has none. Its `theme` must be listed in
-  `themes`; `default` ships with Omeka S and always counts.
+- A site is identified by its `slug`; a site without one is matched to an existing site by its title.
+  Its `theme` must be listed in `themes`; `default` ships with Omeka S and always counts.
+- A new site takes newly created items unless it says `"assignNewItems": false`. A deploy with
+  `--update` changes that setting only when the blueprint gives it.
 - `settings` is a map of global settings, or a list of maps and `$import` references merged in order
   (a later value wins).
 - `items` and `itemSets` are created by the content phases, see [Content](#content). `meta`,
@@ -105,23 +107,25 @@ deploy stops.
 
 ## Content
 
-A blueprint can seed an instance with item sets and items, for a demo or a test instance. There are two
-ways to write them, and a blueprint can mix both:
+A blueprint can seed an instance with item sets and items, for a demo or a test instance. The shared
+format's `itemSets` and `items` take two kinds of entries, and a blueprint can mix them:
 
-- **The shared format's `itemSets` and `items`:** a few fields written in the blueprint. `title`,
-  `description` and `creator` become Dublin Core values; an item names its item sets by title and its
-  `sites` by slug (or title). A media `url` that is an `http(s)` URL is downloaded by Omeka S; a relative
-  path is a file next to the blueprint.
-- **The CLI's own entries, under `x-omeka-s-cli`:** either one portable JSON-LD file per item set or
-  item (`source`), as [`item:export`](../commands/items.md) writes it, or only a `title`, which becomes
-  the `dcterms:title`. Any other property belongs in a JSON-LD file. A title-only item also takes its
-  `itemSets` (by title); every item takes `sites` and any number of `media`. A media takes the same
-  object as `media:add --data`: an `ingester`, a `source`, and whatever else the ingester takes (the
-  shared format uses `type` and `url` instead). With a `source`, the entry's `title` is only used in
-  messages.
+- **A few fields, written in the blueprint:** `title`, `description` and `creator` become Dublin Core
+  values; an item names its item sets by title and its `sites` by slug (or title).
+- **A portable JSON-LD file (`source`)**, one per item set or item, as
+  [`item:export`](../commands/items.md) writes it. The entry's `title` is the title in the file: it
+  identifies the entry, lets an item name the item set, and is used in messages. An item also takes
+  `sites`, which replace the file's `o:site`.
+
+Every item takes `media`, each a `url`: an `http(s)` URL is downloaded by Omeka S, a relative path is
+a file next to the blueprint. For media of other ingesters (`html`, `iiif`, `youtube`, ...), the CLI
+has its own entries under `x-omeka-s-cli.itemSets` and `x-omeka-s-cli.items`: a `source` or only a
+`title` (which becomes the `dcterms:title`; a title-only item also takes its `itemSets`), `sites`, and
+`media` that take the same object as `media:add --data`: an `ingester`, a `source`, and whatever else
+the ingester takes.
 
 An item's `sites` are slugs or titles, matched without case. When none of them matches a site, the
-item goes to the default site, and so does a shared-format or title-only item without `sites`. An item
+item goes to the default site, and so does an item without `sites` and without a JSON-LD file. An item
 from a JSON-LD file keeps the file's `o:site` unless the entry gives `sites`. Without a default site
 (or for a file without `o:site`), Omeka S adds the item to every site that takes new items; `site:add`
 switches that on unless you pass `--no-assign-new-items`.
@@ -136,12 +140,12 @@ switches that on unless you pass `--no-assign-new-items`.
 --8<-- "docs/examples/blueprints.sh:deploy-content"
 ```
 
-The simple entries come first, then the `x-omeka-s-cli` entries, each in blueprint order. An item is
+The shared entries come first, then the `x-omeka-s-cli` entries, each in blueprint order. An item is
 created together with its media: if Omeka S rejects a media file, the item is not created either. An
 item or item set that already exists (by its `o-ref:id`, else by its title) is skipped, so a deploy can
-run again. A simple item names its item sets by title, and the item set is found by the title in its
+run again. An item names its item sets by title, and the item set is found by the title in its
 JSON-LD file, or in the instance. Validation only sees the blueprint, so it warns about an item set
-that the blueprint does not declare; when a simple item names an `x-omeka-s-cli` item set, give that
+that the blueprint does not declare; when an item names an item set from a JSON-LD file, give that
 entry a `title` equal to the title in its file.
 
 To build the JSON-LD files, curate the content on an instance and export it, one file per item:
@@ -150,7 +154,7 @@ To build the JSON-LD files, curate the content on an instance and export it, one
 --8<-- "docs/examples/blueprints.sh:export-content"
 ```
 
-Then list the files as `x-omeka-s-cli.items` entries, and add the media.
+Then list the files as `items` entries, and add the media.
 
 ### When an entry fails
 
@@ -190,9 +194,7 @@ A skipped entry is not created, so an entry that refers to it fails in turn, and
 decides what happens. For the same reason, a reference must point to an entry listed earlier or to a
 record already in the instance: of two items that link to each other, keep the link only in the one
 listed later. A record that already exists is not an error, even when its file no longer applies
-cleanly, so a blueprint can be deployed again. The shared format's `itemSets` and
-`items` take `onError` too, from the next release of the blueprint schema; until then, validation
-accepts it only on `x-omeka-s-cli` entries.
+cleanly, so a blueprint can be deployed again.
 
 ## Re-run a deploy
 
@@ -214,7 +216,8 @@ delete. See [Deploy again](../commands/blueprints.md#deploy-again).
 The core phase runs whenever you do not skip it, and needs `--base-path`. It:
 
 1. downloads Omeka S into `--base-path`, unless that directory already holds an Omeka S installation.
-   The version is `preferredVersions.omeka` from the blueprint, else the latest release.
+   It installs the release ZIP of `install.source` when the blueprint gives one, else the release of
+   `preferredVersions.omeka`, else the latest release.
 2. writes `config/database.ini` from the `--db-*` options, unless the file already holds credentials.
 3. checks that the database is reachable. If Omeka S is already installed in it, the deploy stops,
    unless you pass `--force`: then it **drops all tables** of the database.
@@ -238,7 +241,7 @@ The files in `modules/` and `themes/` stay; the module and theme phases install 
 ## Share lists between blueprints
 
 Any list in a blueprint (`modules`, `themes`, `files`, `vocabularies`, `resourceTemplates`, `users`,
-`sites`, and the `settings` list) may contain `{ "$import": "<file or URL>" }`. The entry is replaced by
+`sites`, `itemSets`, `items`, and the `settings` list) may contain `{ "$import": "<file or URL>" }`. The entry is replaced by
 the entries of the referenced list, in place. The site blueprint above imports this module list:
 
 ```jsonc
@@ -258,10 +261,12 @@ A shared list can be validated on its own with `--as`:
 ```
 
 References are resolved relative to the file that contains them, may be nested, and may not be
-circular. An entry that appears twice in a list (the same module or theme `name`, file `destination`,
-vocabulary `namespaceUri`, resource template `label`, user `email`, site `slug`) is merged into the
-first one: the fields of the later entry replace those of the earlier one, and the entry keeps its
-first position. That lets a blueprint import a shared list and change one field, without changing the
+circular. An entry that appears twice in a list (the same module or theme `name`, vocabulary
+`namespaceUri`, resource template `label`, user `email`, site `slug`, item set or item `title`,
+compared without case) is merged into the first one: the fields of the later entry replace those of
+the earlier one, and the entry keeps its first position. An item set or item written once with fields
+and once as a JSON-LD file is not merged: the later entry replaces the earlier one, in its position.
+`files` entries are never merged, and an entry without its identifying field stays as it is. That lets a blueprint import a shared list and change one field, without changing the
 module order:
 
 ```jsonc
@@ -275,8 +280,9 @@ not go unnoticed.
 
 ### Reference forms
 
-The blueprint given on the command line, every `$import`, the `source` of `files`, `vocabularies`,
-`resourceTemplates`, `modules` and `themes`, and a media `url` accept:
+The blueprint given on the command line, every `$import`, `install.source`, the `source` of `files`,
+`vocabularies`, `resourceTemplates`, `modules`, `themes`, `itemSets` and `items`, and a media `url`
+accept:
 
 | Form | Example |
 | --- | --- |
@@ -301,11 +307,11 @@ A relative path resolves against the file that declares it: the blueprint, or th
 it. Write it with `./`; a path without it works too, unless it starts like a URL scheme (`notes:` in
 `./notes:1.json`). Relative paths are URL references, as in a web page:
 
-- `%`, `#` and `?` must be percent-encoded (`notes%231.pdf`); an unencoded `#` or `?` in a path to a
-  local file is an error;
-- `My%20File.pdf` names the file `My File.pdf`; write spaces encoded: the specification release the
-  CLI validates against (v0.1.0) rejects a raw space in `files`, `vocabularies` and media `url`;
-- `\` separates folders, like `/`.
+- `%`, `#` and `?` must be percent-encoded (`notes%231.pdf`); an unencoded `#` or `?` is an error;
+- `My%20File.pdf` and `My File.pdf` both name the file `My File.pdf`;
+- `\` separates folders, like `/`; an encoded separator (`%2F`, `%5C`) is an error;
+- a `%` that does not start an escape (`100%.pdf`), an escape that does not decode to UTF-8 (`%FF`) and
+  a control character (raw or encoded, such as `%00`) are errors.
 
 A value that starts with whitespace, an absolute path (`/etc/…`, `C:\…`) and a URL scheme other than
 `http(s)://`, `gh:`, `gl:` or `git@host:` (such as `file:`, `php://` or `ftp://`) is rejected.
@@ -358,14 +364,14 @@ one directory, and writes a `blueprint.json` there that only refers to files in 
 ```text
 bundle/
   blueprint.json                # every $import inlined, every version pinned
-  core/omeka-s-4.2.1.zip        # x-omeka-s-cli.install.source
+  core/omeka-s-4.2.1.zip        # install.source
   modules/Common-3.4.71.zip
   themes/freedom-1.0.7.zip
   vocabularies/coll.ttl
   resource-templates/book.json
   files/logo.png
-  item-sets/photographs.jsonld  # x-omeka-s-cli.itemSets sources
-  items/harbour.jsonld          # x-omeka-s-cli.items sources
+  item-sets/photographs.jsonld  # itemSets sources
+  items/harbour.jsonld          # items sources
   media/harbour.png             # upload media and relative simple media
 ```
 
@@ -384,13 +390,15 @@ Media that are links (`url` media with an `http(s)` URL, `iiif`, `youtube`, `htm
 a deploy from the bundle still needs the network for them. A media file without an extension gets
 one from its Content-Type, because Omeka S checks the extension.
 
-The blueprint format has no field for the Omeka S release yet, so the bundle stores it in the CLI's
-own extension key, `x-omeka-s-cli.install.source`. Other tools ignore that key. You can set it in any
-blueprint, to a release ZIP path or URL, and the core phase installs from it.
+The bundle names the Omeka S release in `install.source`. You can set it in any blueprint, to a
+release ZIP path or URL, and the core phase installs from it instead of downloading the release of
+`preferredVersions.omeka`; when the ZIP's name gives another version, validation warns. The CLI's
+older key for it, `x-omeka-s-cli.install.source`, still works, with a warning; `install.source` wins
+when both are given.
 
 Deploy the bundle with `--self-contained`. It refuses a blueprint that still refers to anything
 outside its directory: a repository name, a git repository, a URL, or a missing
-`x-omeka-s-cli.install.source`.
+`install.source`.
 
 ```bash
 --8<-- "docs/examples/blueprints.sh:deploy-bundle"

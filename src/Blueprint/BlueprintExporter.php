@@ -15,8 +15,8 @@ use OSC\Omeka\OmekaInstance;
  * First cut: modules, themes, vocabularies and sites; the sites' user permissions, with the users they
  * name, only when {@see ExportOptions} includes them. Vocabulary sources are resolved best-effort
  * against the GhentCDH vocabulary index (Omeka does not store the RDF import source); a vocabulary that
- * can not be resolved is emitted without a source, and its prefix is collected so the command can note
- * it. A helper for {@see \OSC\Commands\Blueprint\ExportCommand}; it reads the instance and returns plain arrays, leaving all
+ * can not be resolved is left out (the schema requires a source) and collected, so the command can list
+ * it for the user to complete. A helper for {@see \OSC\Commands\Blueprint\ExportCommand}; it reads the instance and returns plain arrays, leaving all
  * output/formatting to the command.
  */
 class BlueprintExporter
@@ -24,7 +24,7 @@ class BlueprintExporter
     /** Vocabularies Omeka installs by default; re-importing them would be noise. */
     private const DEFAULT_VOCAB_PREFIXES = ['dcterms', 'dctype'];
 
-    /** @var string[] Prefixes of vocabularies whose source could not be resolved. */
+    /** @var array<int,array<string,string>> Vocabulary entries whose source could not be resolved. */
     private array $unresolvedVocabularies = [];
 
     /**
@@ -67,7 +67,8 @@ class BlueprintExporter
     }
 
     /**
-     * @return string[] Prefixes of vocabularies exported without a source.
+     * @return array<int,array<string,string>> The vocabulary entries left out for lack of a source
+     *                                         (prefix, namespaceUri, label)
      */
     public function unresolvedVocabularies(): array
     {
@@ -140,12 +141,13 @@ class BlueprintExporter
                 'label' => $vocabulary->label(),
             ];
             $url = $sourceMap[strtolower($namespaceUri)] ?? null;
-            // an empty source keeps the entry schema-valid while marking it as needing a real one
-            $entry['source'] = $url ?? '';
+            // the schema requires a source (spec v0.2.0: a non-empty one): without one the entry is left
+            // out, for the user to complete
             if (!$url) {
-                $this->unresolvedVocabularies[] = $prefix;
+                $this->unresolvedVocabularies[] = $entry;
+                continue;
             }
-            $vocabularies[] = $entry;
+            $vocabularies[] = $entry + ['source' => $url];
         }
         return $vocabularies;
     }
@@ -171,6 +173,7 @@ class BlueprintExporter
                 'summary' => $site->summary(),
                 'theme' => $site->theme(),
                 'isPublic' => $site->isPublic(),
+                'assignNewItems' => $site->assignNewItems(),
             ])->toArray();
             if ($site->id() === $defaultSiteId) {
                 $entry['setAsDefault'] = true;

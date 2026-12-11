@@ -46,7 +46,7 @@ final class DocumentSourceResolver
         try {
             $gitFile = GitFile::rawUrl($raw);
         } catch (InvalidArgumentException $e) {
-            throw new SourceException(UrlCredentials::redact($e->getMessage()));
+            throw self::redacted($e);
         }
         if ($gitFile !== null) {
             return $gitFile;
@@ -70,7 +70,7 @@ final class DocumentSourceResolver
         try {
             return GitRepository::parse($raw);
         } catch (InvalidArgumentException $e) {
-            throw new SourceException(UrlCredentials::redact($e->getMessage()));
+            throw self::redacted($e);
         }
     }
 
@@ -93,19 +93,65 @@ final class DocumentSourceResolver
         return implode('/', array_map('rawurlencode', explode('/', Path::relative($target->value(), $folder))));
     }
 
+    /** $e as a SourceException without credentials in its message, keeping its reason. */
+    private static function redacted(InvalidArgumentException $e): SourceException
+    {
+        $reason = $e instanceof SourceException ? $e->reason : SourceException::INVALID;
+        return new SourceException(UrlCredentials::redact($e->getMessage()), $reason);
+    }
+
     /**
-     * A relative path, resolved against the document that declares it. Its segments are checked the
-     * same from disk and from a URL (decodedSegments()); what follows depends on where the document is.
+     * A relative path, resolved against the document that declares it. It is checked the same from
+     * disk and from a URL (assertEncoding(), decodedSegments()); what follows depends on where the
+     * document is.
      *
      * @throws SourceException
      */
     private static function resolveRelative(string $raw, Document $parent): Location
     {
+        self::assertEncoding($raw, $parent);
         $reference = self::asUrlReference($raw);
-        $decodedSegments = self::decodedSegments(self::pathOf($reference), $raw, $parent);
+        $decodedSegments = self::decodedSegments($reference, $raw, $parent);
         return $parent->isRemote()
             ? self::resolveFromUrl($raw, $reference, $parent)
-            : self::resolveFromDisk($raw, $reference, $decodedSegments, $parent);
+            : self::resolveFromDisk($raw, $decodedSegments, $parent);
+    }
+
+    /**
+     * A relative path is a URL reference that names a file: an unencoded `?` or `#` would start a
+     * query or a fragment (reading `notes` for `./notes#1.pdf` would be a different file), a `%` starts
+     * an escape of two hex digits, and no file name holds a control character.
+     *
+     * @throws SourceException INVALID_ENCODING
+     */
+    private static function assertEncoding(string $raw, Document $parent): void
+    {
+        if (strpbrk($raw, '?#') !== false) {
+            throw self::error(
+                $raw,
+                $parent,
+                "has an unencoded '?' or '#': a relative path is a URL reference, "
+                . 'so percent-encode them as %3F and %23 to name a file',
+                SourceException::INVALID_ENCODING
+            );
+        }
+        if (preg_match('/%(?![0-9A-Fa-f]{2})/', $raw) === 1) {
+            throw self::error(
+                $raw,
+                $parent,
+                "has a '%' that does not start an escape of two hex digits; write a '%' in a file name as %25",
+                SourceException::INVALID_ENCODING
+            );
+        }
+        if (self::hasControlCharacter($raw)) {
+            throw self::error($raw, $parent, 'has a control character; a file name cannot contain one', SourceException::INVALID_ENCODING);
+        }
+    }
+
+    /** Whether $value holds a C0 or C1 control character or DEL (or is not UTF-8, so cannot be read). */
+    private static function hasControlCharacter(string $value): bool
+    {
+        return preg_match('/[\x{00}-\x{1F}\x{7F}-\x{9F}]/u', $value) !== 0;
     }
 
     /** $raw read as a URL reference, as a browser does: `\` separates, and `%2e` is a dot (an unreserved character). */
@@ -114,15 +160,8 @@ final class DocumentSourceResolver
         return preg_replace('/%2e/i', '.', str_replace('\\', '/', $raw));
     }
 
-    /** The path of a URL reference: without its query or fragment. */
-    private static function pathOf(string $reference): string
-    {
-        return preg_split('/[?#]/', $reference, 2)[0];
-    }
-
     /**
-     * Against a document read from a URL: resolved as a browser does, then kept inside the root. A
-     * query or a fragment stays, since the result is fetched as it is.
+     * Against a document read from a URL: resolved as a browser does, then kept inside the root.
      *
      * @throws SourceException
      */
@@ -140,9 +179,8 @@ final class DocumentSourceResolver
      * @param string[] $decodedSegments The path's segments, decoded (none holds a '/')
      * @throws SourceException
      */
-    private static function resolveFromDisk(string $raw, string $reference, array $decodedSegments, Document $parent): LocalPath
+    private static function resolveFromDisk(string $raw, array $decodedSegments, Document $parent): LocalPath
     {
-        self::assertNoQueryOrFragment($reference, $raw, $parent);
         $path = Path::normalize($parent->source->folder() . '/' . implode('/', $decodedSegments));
         self::assertInsideLocalRoot($path, $raw, $parent);
         return LocalPath::fromAbsolute($path, $raw);
@@ -156,24 +194,6 @@ final class DocumentSourceResolver
             fn(array $m) => rawurlencode($m[0]),
             $reference
         );
-    }
-
-    /**
-     * An unencoded `?` or `#` starts a query or a fragment, which a file name cannot carry: reading
-     * `notes` for `./notes#1.pdf` would be a different file.
-     *
-     * @throws SourceException
-     */
-    private static function assertNoQueryOrFragment(string $reference, string $raw, Document $parent): void
-    {
-        if (strpbrk($reference, '?#') !== false) {
-            throw self::error(
-                $raw,
-                $parent,
-                "has an unencoded '?' or '#': a relative path is a URL reference, "
-                . 'so percent-encode them as %3F and %23 to name a file'
-            );
-        }
     }
 
     /**
@@ -212,10 +232,10 @@ final class DocumentSourceResolver
 
     /**
      * The segments of a relative path, each percent-decoded. A segment that decodes to `/` or `\` (it
-     * would change the path) or to a NUL byte (no file name holds one) is an error.
+     * would change the path), to bytes that are not UTF-8, or to a control character is an error.
      *
      * @return string[]
-     * @throws SourceException
+     * @throws SourceException ENCODED_SEPARATOR or INVALID_ENCODING
      */
     private static function decodedSegments(string $path, string $raw, Document $parent): array
     {
@@ -223,10 +243,23 @@ final class DocumentSourceResolver
         foreach (explode('/', $path) as $segment) {
             $decoded = rawurldecode($segment);
             if (strpbrk($decoded, '/\\') !== false) {
-                throw self::error($raw, $parent, "has a segment that decodes to '/' or '\\' (%2F, %5C); a file name cannot contain one");
+                throw self::error(
+                    $raw,
+                    $parent,
+                    "has a segment that decodes to '/' or '\\' (%2F, %5C); a file name cannot contain one",
+                    SourceException::ENCODED_SEPARATOR
+                );
             }
-            if (str_contains($decoded, "\0")) {
-                throw self::error($raw, $parent, 'has a segment that decodes to a NUL byte (%00); a file name cannot contain one');
+            if (!mb_check_encoding($decoded, 'UTF-8')) {
+                throw self::error($raw, $parent, 'has percent-escapes that do not decode to UTF-8', SourceException::INVALID_ENCODING);
+            }
+            if (self::hasControlCharacter($decoded)) {
+                throw self::error(
+                    $raw,
+                    $parent,
+                    'has a percent-encoded control character; a file name cannot contain one',
+                    SourceException::INVALID_ENCODING
+                );
             }
             $segments[] = $decoded;
         }

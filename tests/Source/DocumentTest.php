@@ -106,6 +106,19 @@ class DocumentTest extends TestCase
         $this->config()->resolve('a#1.json');
     }
 
+    public function testASymlinkOutOfTheRootIsRefused(): void
+    {
+        // spec v0.2.0 (#24): the root is checked on the real path, so a link inside the root cannot
+        // lead to a file outside it
+        symlink("{$this->dir}/data/x.json", "{$this->dir}/cfg/out.json");
+        try {
+            $this->config()->resolve('./out.json');
+            $this->fail('a symlink out of the root should be refused');
+        } catch (SourceException $e) {
+            $this->assertSame(SourceException::OUTSIDE_ROOT, $e->reason);
+        }
+    }
+
     public function testSymlinkedFolder(): void
     {
         symlink("{$this->dir}/cfg", "{$this->dir}/link");

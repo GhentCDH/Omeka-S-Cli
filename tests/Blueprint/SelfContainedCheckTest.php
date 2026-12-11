@@ -33,7 +33,7 @@ class SelfContainedCheckTest extends TestCase
         $blueprint = new Blueprint(['preferredVersions' => ['omeka' => '4.1.1']]);
 
         $this->assertSame(
-            ['x-omeka-s-cli.install.source is missing: the Omeka S core would be downloaded.'],
+            ['install.source is missing: the Omeka S core would be downloaded.'],
             SelfContainedCheck::violations($blueprint, true)
         );
         $this->assertSame([], SelfContainedCheck::violations($blueprint, false));

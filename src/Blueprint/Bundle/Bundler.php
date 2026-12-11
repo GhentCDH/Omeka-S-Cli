@@ -1,6 +1,7 @@
 <?php
 namespace OSC\Blueprint\Bundle;
 
+use OSC\Source\LocalPath;
 use OSC\Source\Location;
 use Closure;
 use Exception;
@@ -92,7 +93,7 @@ class Bundler
         $this->assertNoGitSources($data);
 
         $core = $this->bundleCore($blueprint->installSource(), $omeka, $dir);
-        $data = self::withValue($data, explode('.', SourceFields::CORE_SOURCE), './' . $core);
+        $data = self::withValue(self::withoutExtensionCoreSource($data), explode('.', SourceFields::CORE_SOURCE), './' . $core);
 
         $renamedThemes = [];
         foreach (['modules' => SourceFields::MODULE, 'themes' => SourceFields::THEME] as $key => $kind) {
@@ -398,37 +399,75 @@ class Bundler
     }
 
     /**
-     * Item sets, items and their media: the CLI's JSON-LD entries go to item-sets/ and items/, every
-     * media file (an upload, or a simple media url that is not an http(s) URL) to media/. A link the
-     * ingester keeps (url, iiif, youtube, html, ...) is left as it is.
+     * Item sets, items and their media: the JSON-LD files of the shared `source` entries and of the
+     * CLI's entries go to item-sets/ and items/, every media file (an upload, or a simple media url that
+     * is a file) to media/. A link the ingester keeps (url, iiif, youtube, html, ...) is left as it is.
      */
     private function bundleContent(array $data, string $dir, Blueprint $blueprint): array
     {
-        foreach ($data['items'] ?? [] as $i => $item) {
-            $data['items'][$i] = $this->bundleMediaList(is_array($item) ? $item : [], 'url', "items[{$i}]", $dir, $blueprint);
-        }
-        $lists = [SourceFields::EXTENSION_ITEM_SETS => 'item-sets', SourceFields::EXTENSION_ITEMS => 'items'];
-        foreach ($lists as $path => $subdir) {
-            [$object, $key] = explode('.', $path);
-            foreach ($data[$object][$key] ?? [] as $i => $entry) {
+        // the shared lists (simple media: `url`) and the CLI's (media: `source` with an ingester)
+        $lists = [
+            'itemSets' => ['item-sets', 'url'],
+            'items' => ['items', 'url'],
+            SourceFields::EXTENSION_ITEM_SETS => ['item-sets', 'source'],
+            SourceFields::EXTENSION_ITEMS => ['items', 'source'],
+        ];
+        foreach ($lists as $path => [$subdir, $mediaField]) {
+            $keys = explode('.', $path);
+            $entries = self::valueAt($data, $keys);
+            foreach (is_array($entries) ? $entries : [] as $i => $entry) {
                 if (!is_array($entry)) {
                     continue;
                 }
                 $label = "{$path}[{$i}]";
-                // a title-only entry has no JSON-LD file, only media
+                // a simple or title-only entry has no JSON-LD file, only media
                 if (isset($entry['source'])) {
                     $entry['source'] = './' . $this->bundleFile($label, (string) $entry['source'], $dir, $subdir, 'jsonld');
                 }
-                $data[$object][$key][$i] = $this->bundleMediaList($entry, 'source', $label, $dir, $blueprint);
+                $entries[$i] = $this->bundleMediaList($entry, $mediaField, $label, $dir, $blueprint);
+            }
+            if (is_array($entries)) {
+                $data = self::withValue($data, $keys, $entries);
             }
         }
         return $data;
     }
 
     /**
+     * $data without the deprecated SourceFields::EXTENSION_CORE_SOURCE (the bundle writes
+     * install.source), and without the `x-omeka-s-cli` and `install` objects that leaves empty.
+     */
+    private static function withoutExtensionCoreSource(array $data): array
+    {
+        if (!isset($data['x-omeka-s-cli']['install']) || !is_array($data['x-omeka-s-cli']['install'])) {
+            return $data;
+        }
+        unset($data['x-omeka-s-cli']['install']['source']);
+        if ($data['x-omeka-s-cli']['install'] === []) {
+            unset($data['x-omeka-s-cli']['install']);
+        }
+        if ($data['x-omeka-s-cli'] === []) {
+            unset($data['x-omeka-s-cli']);
+        }
+        return $data;
+    }
+
+    /** The value at the path $keys inside $data, or null. */
+    private static function valueAt(array $data, array $keys): mixed
+    {
+        foreach ($keys as $key) {
+            if (!is_array($data) || !array_key_exists($key, $data)) {
+                return null;
+            }
+            $data = $data[$key];
+        }
+        return $data;
+    }
+
+    /**
      * $entry with each media file in its `media` list bundled, the media's $field pointing to it. A file
-     * is an upload, a simple media url that is not an http(s) URL, or a value the loader recorded as a
-     * file (a relative simple media url of a remote blueprint, resolved to a URL).
+     * is an upload, a simple media url the loader resolved to a local file, or a value the loader
+     * recorded as a file (a relative simple media url of a remote blueprint, resolved to a URL).
      */
     private function bundleMediaList(array $entry, string $field, string $label, string $dir, Blueprint $blueprint): array
     {
@@ -436,7 +475,11 @@ class Bundler
             if (!is_array($media) || !is_string($media[$field] ?? null)) {
                 continue;
             }
-            if (SourceFields::isMediaFile($media, $field) || (!isset($media['ingester']) && $blueprint->isFileSource($media[$field]))) {
+            // resolved values: read back as a Location, never classified as written (SourceForm)
+            $isFile = isset($media['ingester'])
+                ? SourceFields::isMediaFile($media, $field)
+                : Location::fromResolved($media[$field]) instanceof LocalPath || $blueprint->isFileSource($media[$field]);
+            if ($isFile) {
                 $entry['media'][$j][$field] = './' . $this->bundleMedia("{$label}.media[{$j}]", $media[$field], $dir);
             }
         }

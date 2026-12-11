@@ -346,7 +346,7 @@ In offline mode:
 - `blueprint:deploy`, `blueprint:download` and `blueprint:bundle` validate against the schema shipped
   with `omeka-s-cli`. They fail on a module or theme entry without a `source` that must be
   downloaded (`blueprint:deploy` skips add-ons already on disk), and on a blueprint without
-  `preferredVersions.omeka` (or `x-omeka-s-cli.install.source`) when the core must be downloaded. A
+  `preferredVersions.omeka` (or `install.source`) when the core must be downloaded. A
   bundle made with `blueprint:bundle` has neither problem.
 - Offline mode covers only the module and theme repositories and the Omeka version API. Sources you name yourself
   (release ZIPs, git repositories, vocabularies, media) are still fetched, `vocabulary:search` and

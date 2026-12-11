@@ -112,8 +112,125 @@ class DocumentSourceResolverTest extends TestCase
             'encoded backslash' => ['./a%5cb.php', '%5c'],
             'unencoded hash'    => ['./notes#1.pdf', '%23'],
             'unencoded query'   => ['./a.json?x=1', '%3F'],
-            'nul byte'          => ['./a%00b.zip', '%00'],
+            'nul byte'          => ['./a%00b.zip', 'control character'],
         ];
+    }
+
+    /**
+     * Spec v0.2.0 fixtures/resolution/invalid-encoding (plus the control characters #24 lists): from disk
+     * and from a URL alike.
+     *
+     * @return array<string,array{0:string,1:string}> raw => a hint the message gives
+     */
+    public static function invalidEncodings(): array
+    {
+        return [
+            'lone percent'          => ['./100%.pdf', '%25'],
+            'percent without hex'   => ['./a%zz.pdf', '%25'],
+            'one hex digit'         => ['./a%2.pdf', '%25'],
+            'escape not utf-8'      => ['./a%FF.pdf', 'UTF-8'],
+            'truncated utf-8'       => ['./a%C3.pdf', 'UTF-8'],
+            'encoded newline'       => ['./a%0A.pdf', 'control character'],
+            'encoded nul'           => ['./a%00.pdf', 'control character'],
+            'encoded unit sep'      => ['./a%1f.pdf', 'control character'],
+            'encoded del'           => ['./a%7F.pdf', 'control character'],
+            'raw control'           => ["./a\u{0001}.pdf", 'control character'],
+            'raw del'               => ["./a\u{007f}.pdf", 'control character'],
+            'raw c1'                => ["./a\u{0085}.pdf", 'control character'],
+            'unencoded hash'        => ['./Report #3.json', '%23'],
+            'unencoded query'       => ['./a?b.json', '%3F'],
+            'only a hash'           => ['#', '%23'],
+            'only a fragment'       => ['#x', '%23'],
+            'only a query'          => ['?a', '%3F'],
+        ];
+    }
+
+    #[DataProvider('invalidEncodings')]
+    public function testRejectsAnInvalidEncodingFromDisk(string $raw, string $hint): void
+    {
+        $this->assertReason(SourceException::INVALID_ENCODING, $hint, fn() => DocumentSourceResolver::file($raw, $this->local()));
+    }
+
+    #[DataProvider('invalidEncodings')]
+    public function testRejectsAnInvalidEncodingFromAUrl(string $raw, string $hint): void
+    {
+        $this->assertReason(SourceException::INVALID_ENCODING, $hint, fn() => DocumentSourceResolver::file($raw, $this->remote()));
+    }
+
+    #[DataProvider('encodedSeparators')]
+    public function testAnEncodedSeparatorHasItsReasonFromDisk(string $raw): void
+    {
+        $this->assertReason(SourceException::ENCODED_SEPARATOR, '%2F', fn() => DocumentSourceResolver::file($raw, $this->local()));
+    }
+
+    #[DataProvider('encodedSeparators')]
+    public function testAnEncodedSeparatorHasItsReasonFromAUrl(string $raw): void
+    {
+        $this->assertReason(SourceException::ENCODED_SEPARATOR, '%2F', fn() => DocumentSourceResolver::file($raw, $this->remote()));
+    }
+
+    public function testEncodedPercentHashAndQueryNameAFile(): void
+    {
+        $this->assertSame('/srv/bp/100%.pdf', DocumentSourceResolver::file('./100%25.pdf', $this->local())->value());
+        $this->assertSame('/srv/bp/Report #3.json', DocumentSourceResolver::file('./Report%20%233.json', $this->local())->value());
+        $this->assertSame('/srv/bp/a?b.json', DocumentSourceResolver::file('./a%3Fb.json', $this->local())->value());
+        $this->assertSame("/srv/bp/a b\u{20ac}.pdf", DocumentSourceResolver::file('./a%20b%E2%82%AC.pdf', $this->local())->value());
+        $this->assertSame('https://example.org/bp/100%25.pdf', DocumentSourceResolver::file('./100%25.pdf', $this->remote())->value());
+        $this->assertSame('https://example.org/bp/Report%20%233.json', DocumentSourceResolver::file('./Report%20%233.json', $this->remote())->value());
+    }
+
+    public function testRejectsAQueryOrFragmentAgainstARemoteDocument(): void
+    {
+        // 0.21.0 kept them as a query or fragment of the fetched URL; spec v0.2.0 (#24) makes them an error
+        $this->assertReason(SourceException::INVALID_ENCODING, '%3F', fn() => DocumentSourceResolver::file('./a.json?x=1', $this->remote()));
+        $this->assertReason(SourceException::INVALID_ENCODING, '%23', fn() => DocumentSourceResolver::file('./a.json#top', $this->remote()));
+    }
+
+    /** @return array<string,array{0:string}> spec fixtures/resolution/repository-containment */
+    public static function escapingRepositories(): array
+    {
+        return array_map(fn($v) => [$v], [
+            'owner ..'          => 'gh:trusted/..@attacker:evil/main/evil.php',
+            'group ..'          => 'gl:trusted/../attacker/repo:f',
+            'path ..'           => 'gh:o/r:../../x/y/main/evil.php',
+            'encoded path ..'   => 'gh:o/r@v1:a/%2E%2E/b.json',
+            'encoded ref ..'    => 'gh:o/r@%2e%2e/%2e%2e/attacker/evil/main:evil.php',
+            'leading ..'        => 'gh:../r:f',
+        ]);
+    }
+
+    #[DataProvider('escapingRepositories')]
+    public function testARepositoryFileThatEscapesIsOutsideTheRepository(string $raw): void
+    {
+        $this->assertReason(SourceException::OUTSIDE_REPOSITORY, 'leaves its git repository', fn() => DocumentSourceResolver::file($raw, $this->local()));
+    }
+
+    /** @return array<string,array{0:string}> spec fixtures/resolution/repository-containment, add-on sources */
+    public static function escapingAddonRepositories(): array
+    {
+        return array_map(fn($v) => [$v], [
+            'gh repo ..'           => 'gh:o/..',
+            'github encoded ..'    => 'https://github.com/o/%2e%2e/other/r.git',
+            'github ..'            => 'https://github.com/o/..',
+            'http encoded ..'      => 'http://git.example.org/trusted/%2e%2e/attacker/D.git',
+        ]);
+    }
+
+    #[DataProvider('escapingAddonRepositories')]
+    public function testAnAddonRepositoryThatEscapesIsOutsideTheRepository(string $raw): void
+    {
+        $this->assertReason(SourceException::OUTSIDE_REPOSITORY, 'leaves its git repository', fn() => DocumentSourceResolver::addon($raw, $this->local()));
+    }
+
+    private function assertReason(string $reason, string $hint, callable $resolve): void
+    {
+        try {
+            $resolve();
+            $this->fail("expected a SourceException with reason '{$reason}'");
+        } catch (SourceException $e) {
+            $this->assertSame($reason, $e->reason, $e->getMessage());
+            $this->assertStringContainsString($hint, $e->getMessage());
+        }
     }
 
     /** Only the written path is decoded: a parent folder whose name contains `%` keeps it. */
@@ -201,8 +318,6 @@ class DocumentSourceResolverTest extends TestCase
     {
         $this->assertSame('https://example.org/bp/zips/M.zip', DocumentSourceResolver::file('./zips/M.zip', $this->remote())->value());
         $this->assertSame('https://example.org/bp/b.zip', DocumentSourceResolver::file('../b.zip', $this->remote('lists/x.json'))->value());
-        // a URL is fetched as it is: the query stays
-        $this->assertSame('https://example.org/bp/a.json?x=1', DocumentSourceResolver::file('./a.json?x=1', $this->remote())->value());
     }
 
     public function testEncodesCharactersAUrlCannotCarryAgainstARemoteDocument(): void
@@ -225,11 +340,6 @@ class DocumentSourceResolverTest extends TestCase
         $this->expectException(SourceException::class);
         $this->expectExceptionMessage("decodes to '/' or '\\'");
         DocumentSourceResolver::file($raw, $this->remote());
-    }
-
-    public function testAnEncodedSlashInARemoteQueryIsKept(): void
-    {
-        $this->assertSame('https://example.org/bp/a.json?x=%2F', DocumentSourceResolver::file('./a.json?x=%2F', $this->remote())->value());
     }
 
     /** @return array<string,array{0:string}> */

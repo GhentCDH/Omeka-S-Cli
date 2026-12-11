@@ -43,7 +43,7 @@ class BlueprintValidatorTest extends TestCase
 
     public function testValidatesAgainstASchemaThatDeclaresAnExactReleaseId(): void
     {
-        // an exact release declares its own $id (…/schema/v0.1.0/…), not the floating one
+        // an exact release declares its own $id (…/schema/v0.2.0/…), not the floating one
         $schema = json_decode(file_get_contents((new BlueprintValidator())->schemaFile()), true);
         $schema['$id'] = 'https://example.org/schema/v9.9.9/blueprint-schema.json';
         $file = tempnam(sys_get_temp_dir(), 'osc-schema-');
@@ -95,6 +95,73 @@ class BlueprintValidatorTest extends TestCase
         ]);
         $this->assertNotEmpty($errors);
         $this->assertStringContainsString('ghost@nowhere.org', implode("\n", $errors));
+    }
+
+    public function testASourceWithoutAFormGetsOneReadableError(): void
+    {
+        // the v0.2.0 schema rejects it with one pattern error per form plus the entry's $import branch:
+        // the CLI says why instead (SourceForm::rejection())
+        $validator = $this->validator();
+
+        $this->assertSame(
+            ["/files/0/source: '/tmp/a.php' is an absolute path; use a path relative to the file that declares it, or a URL"],
+            $validator->validateDocument(['files' => [['source' => '/tmp/a.php', 'destination' => 'config/a.php']]], null)
+        );
+        $this->assertSame(
+            ["/modules/0/source: 'php://input' starts with a URI scheme; only http(s)://, gh:, gl: and git@host: are supported"
+                . " (a relative path that starts like one needs './')"],
+            $validator->validateDocument(['modules' => [['name' => 'A', 'source' => 'php://input']]], null)
+        );
+        $this->assertSame(
+            ["/items/0/media/0/url: 'C:\\a.png' is an absolute path; use a path relative to the file that declares it, or a URL"],
+            $validator->validateDocument(['items' => [['title' => 'T', 'media' => [['url' => 'C:\\a.png']]]]], null)
+        );
+    }
+
+    public function testAnImportWithoutAFormGetsOneReadableError(): void
+    {
+        // opis writes the key as %24import in the pointer
+        $this->assertSame(
+            ["/sites/0/\$import: 'C:\\x.json' is an absolute path; use a path relative to the file that declares it, or a URL"],
+            $this->validator()->validateDocument(['sites' => [['$import' => 'C:\\x.json']]], null)
+        );
+    }
+
+    public function testASharedSourceEntryIsNotToldItsSourceIsNotAllowed(): void
+    {
+        // the entry also fails the simple-item branch, which takes no source: that is noise
+        $this->assertSame(
+            ["/items/0/source: 'file:///etc/passwd' starts with a URI scheme; only http(s)://, gh:, gl: and git@host: are supported"
+                . " (a relative path that starts like one needs './')"],
+            $this->validator()->validateDocument(['items' => [['source' => 'file:///etc/passwd', 'title' => 't']]], null)
+        );
+    }
+
+    public function testAnotherPropertyOfThatEntryIsStillReported(): void
+    {
+        $errors = $this->validator()->validateDocument(['items' => [['source' => 'file:///etc/passwd', 'title' => 't', 'bogus' => 1]]], null);
+
+        $this->assertContains('/items/0: Additional object properties are not allowed: source, bogus', $errors);
+    }
+
+    public function testAnotherErrorOfTheEntryIsStillReported(): void
+    {
+        // the schema stops at the entry's first problem (a missing destination comes before its source)
+        $errors = $this->validator()->validateDocument(['files' => [['source' => '/tmp/a.php']]], null);
+
+        $this->assertContains('/files/0: The required properties (destination) are missing', $errors);
+    }
+
+    public function testASourceItemSetIsDeclaredByItsTitle(): void
+    {
+        // spec v0.2.0 (#14): a source entry's title lets a simple item name it in itemSets
+        $validator = $this->validator();
+        $errors = $validator->validateBlueprint([
+            'itemSets' => [['source' => './content/photographs.jsonld', 'title' => 'Photographs']],
+            'items' => [['title' => 'Street', 'itemSets' => ['photographs']]],
+        ]);
+        $this->assertSame([], $errors);
+        $this->assertSame([], $validator->takeWarnings());
     }
 
     public function testAnUndeclaredItemSetIsAWarningNotAnError(): void
@@ -443,7 +510,8 @@ class BlueprintValidatorTest extends TestCase
 
     public function testASitesPartialMustBeAList(): void
     {
-        $this->assertSame(['/: must be a list of sites'], $this->validator()->validatePartial(['title' => 'A'], 'sites'));
+        // the schema's siteList (spec v0.2.0) says so, as for the other lists
+        $this->assertSame(['/: The data (object) must match the type: array'], $this->validator()->validatePartial(['title' => 'A'], 'sites'));
     }
 
     public function testAcceptsTheCoreSourceInTheCliExtension(): void
@@ -479,10 +547,10 @@ class BlueprintValidatorTest extends TestCase
         $this->assertNotSame([], $errors);
     }
 
-    public function testSitesTakeAnImportAlthoughTheSchemaListsNone(): void
+    public function testSitesTakeAnImport(): void
     {
-        // the shared schema's sites list has no $import entry (yet); the CLI documents and follows it, and
-        // validates the imported file on its own
+        // spec v0.2.0 (#25): `sites` is a siteList, an `$import` entry like the other lists; a sites partial
+        // is validated against it
         $validator = $this->validator();
         $this->assertSame([], $validator->validateDocument(['sites' => [['$import' => './sites.json'], ['title' => 'S']]], null));
         $this->assertSame([], $validator->validateDocument([['$import' => './more-sites.json'], ['title' => 'S']], 'sites'));

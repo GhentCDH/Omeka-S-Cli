@@ -334,8 +334,10 @@ class BlueprintLoaderTest extends TestCase
         ], $sources);
     }
 
-    public function testFilesDeduplicateByDestination(): void
+    public function testFilesAreNeverMerged(): void
     {
+        // spec v0.2.0 (#25): files have no identity; every entry is applied in order, so a later one
+        // with the same destination overwrites the earlier one on disk
         $this->write('files.jsonc', '[{ "source": "a.php", "destination": "config/a.php" }]');
         $base = $this->write('base.jsonc', <<<JSONC
         {
@@ -349,19 +351,23 @@ class BlueprintLoaderTest extends TestCase
         $loader = new BlueprintLoader();
         $files = $loader->load($base)->files();
 
-        $this->assertSame([['source' => $this->dir . '/b.php', 'destination' => 'config/a.php']], $files);
-        $this->assertNotEmpty($loader->takeWarnings());
+        $this->assertSame([
+            ['source' => $this->dir . '/a.php', 'destination' => 'config/a.php'],
+            ['source' => $this->dir . '/b.php', 'destination' => 'config/a.php'],
+        ], $files);
+        $this->assertSame([], $loader->takeWarnings());
     }
 
-    public function testSitesResolveImportsAndDeduplicateBySlugOrTitle(): void
+    public function testSitesResolveImportsAndDeduplicateBySlug(): void
     {
+        // spec v0.2.0 (#25): a site's identity is its slug, only when the entry gives one
         $this->write('sites.jsonc', '[{ "title": "Site B", "slug": "site-b" }]');
         $base = $this->write('base.jsonc', <<<JSONC
         {
             "sites": [
                 { "title": "Site A" },
                 { "\$import": "./sites.jsonc" },
-                { "title": "Site B, renamed", "slug": "site-b" },
+                { "title": "Site B, renamed", "slug": "SITE-B" },
                 { "title": "site a", "isPublic": false }
             ]
         }
@@ -370,15 +376,71 @@ class BlueprintLoaderTest extends TestCase
         $loader = new BlueprintLoader();
         $sites = $loader->load($base)->sites();
 
-        // each site keeps its first position, with the later definition merged into it
+        // the slug merges (without case) into the first position; two sites without a slug stay two
         $this->assertSame(
-            [['title' => 'site a', 'isPublic' => false], ['title' => 'Site B, renamed', 'slug' => 'site-b']],
+            [['title' => 'Site A'], ['title' => 'Site B, renamed', 'slug' => 'SITE-B'], ['title' => 'site a', 'isPublic' => false]],
             $sites
         );
         $warnings = $loader->takeWarnings();
-        $this->assertCount(2, $warnings);
-        $this->assertStringContainsString("sites: 'site-b'", $warnings[0]);
-        $this->assertStringContainsString("sites: 'site a'", $warnings[1]);
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString("sites: 'SITE-B'", $warnings[0]);
+    }
+
+    public function testResourceTemplatesMergeByLabelOnly(): void
+    {
+        // spec v0.2.0 (#25): a template's identity is its label, only when the entry gives one; the
+        // source is no fallback
+        $base = $this->write('base.jsonc', json_encode(['resourceTemplates' => [
+            ['source' => './rt/book.json'],
+            ['source' => './rt/book.json'],
+            ['label' => 'Book', 'source' => './rt/a.json'],
+            ['label' => 'book', 'source' => './rt/b.json'],
+        ]]));
+
+        $templates = (new BlueprintLoader())->load($base)->resourceTemplates();
+
+        $this->assertSame([
+            ['source' => $this->dir . '/rt/book.json'],
+            ['source' => $this->dir . '/rt/book.json'],
+            ['label' => 'book', 'source' => $this->dir . '/rt/b.json'],
+        ], $templates);
+    }
+
+    public function testContentEntriesOfAnotherFormReplaceTheFirstInItsPosition(): void
+    {
+        // spec v0.2.0 (#25): a simple entry and a source entry with the same title: the later one
+        // replaces the first as a whole, still in the first position
+        $base = $this->write('base.jsonc', json_encode([
+            'itemSets' => [
+                ['title' => 'Photographs', 'description' => 'Simple'],
+                ['title' => 'Other'],
+                ['source' => './sets/photographs.jsonld', 'title' => 'photographs'],
+            ],
+            'items' => [
+                ['source' => './items/a.jsonld', 'title' => 'A', 'sites' => ['s']],
+                ['title' => 'a', 'creator' => 'Someone'],
+                ['source' => './items/b.jsonld', 'title' => 'B'],
+                ['source' => './items/b2.jsonld', 'title' => 'B', 'onError' => 'skip'],
+            ],
+        ]));
+
+        $loader = new BlueprintLoader();
+        $blueprint = $loader->load($base);
+
+        $this->assertSame([
+            ['source' => $this->dir . '/sets/photographs.jsonld', 'title' => 'photographs'],
+            ['title' => 'Other'],
+        ], $blueprint->itemSets());
+        $this->assertSame([
+            ['title' => 'a', 'creator' => 'Someone'],
+            // the same form: shallow-merged
+            ['source' => $this->dir . '/items/b2.jsonld', 'title' => 'B', 'onError' => 'skip'],
+        ], $blueprint->items());
+        $this->assertSame([
+            "itemSets: 'photographs' is declared more than once; the later definition replaces the earlier one.",
+            "items: 'a' is declared more than once; the later definition replaces the earlier one.",
+            "items: 'B' is declared more than once; the later definition updates the earlier one.",
+        ], $loader->takeWarnings());
     }
 
     // ── de-duplication: first position, shallow merge ───────────────────────────────────────────
@@ -647,12 +709,75 @@ class BlueprintLoaderTest extends TestCase
         (new BlueprintLoader())->load($base);
     }
 
-    // ── x-omeka-s-cli.install.source: the Omeka S release ZIP ───────────────────────────────────
+    // ── install.source: the Omeka S release ZIP (spec v0.2.0, #23) ───────────────────────────────
 
-    /** The core source in the CLI's extension key (until the spec has install.source). */
+    /** The core source in install.source. */
     private function coreSource(string $source): string
     {
-        return json_encode(['install' => ['title' => 'Demo'], 'x-omeka-s-cli' => ['install' => ['source' => $source]]]);
+        return json_encode(['install' => ['title' => 'Demo', 'source' => $source]]);
+    }
+
+    public function testTheExtensionKeyStillWorksWithAWarning(): void
+    {
+        $base = $this->write('base.json', json_encode(['x-omeka-s-cli' => ['install' => ['source' => './core/omeka-s-4.1.1.zip']]]));
+        $loader = new BlueprintLoader();
+
+        $this->assertSame($this->dir . '/core/omeka-s-4.1.1.zip', $loader->load($base)->installSource());
+        $this->assertSame(['x-omeka-s-cli.install.source is deprecated: use install.source.'], $loader->takeWarnings());
+    }
+
+    public function testInstallSourceWinsOverTheExtensionKey(): void
+    {
+        $base = $this->write('base.json', json_encode([
+            'install' => ['source' => './core/omeka-s-4.1.1.zip'],
+            'x-omeka-s-cli' => ['install' => ['source' => './core/omeka-s-4.0.0.zip']],
+        ]));
+        $loader = new BlueprintLoader();
+
+        $this->assertSame($this->dir . '/core/omeka-s-4.1.1.zip', $loader->load($base)->installSource());
+        $this->assertSame(
+            ['install.source and the deprecated x-omeka-s-cli.install.source are both given: install.source is used.'],
+            $loader->takeWarnings()
+        );
+    }
+
+    public function testAnInstallSourceOfAnotherReleaseThanPreferredVersionsIsAWarning(): void
+    {
+        // spec: install.source wins over preferredVersions.omeka; consumers may warn when they differ
+        $base = $this->write('base.json', json_encode([
+            'preferredVersions' => ['omeka' => '4.1.0'],
+            'install' => ['source' => './core/omeka-s-4.1.1.zip'],
+        ]));
+        $loader = new BlueprintLoader();
+        $loader->load($base);
+
+        $this->assertSame(
+            ["install.source is Omeka S 4.1.1, preferredVersions.omeka says 4.1.0: install.source is installed."],
+            $loader->takeWarnings()
+        );
+    }
+
+    public function testNoVersionWarningWhenTheZipNameGivesNone(): void
+    {
+        foreach (['./core/my-core.zip', './core/omeka-s-4.1.1.zip'] as $source) {
+            $base = $this->write('base.json', json_encode([
+                'preferredVersions' => ['omeka' => '4.1.1'],
+                'install' => ['source' => $source],
+            ]));
+            $loader = new BlueprintLoader();
+            $loader->load($base);
+            $this->assertSame([], $loader->takeWarnings(), $source);
+        }
+    }
+
+    public function testInstallSourceMayNotBeARepository(): void
+    {
+        // spec: a git repository or a GitHub source archive needs a build first, consumers reject one
+        $base = $this->write('base.json', $this->coreSource('gh:omeka/omeka-s#v4.1.1'));
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('is a git repository');
+        (new BlueprintLoader())->load($base);
     }
 
     public function testInstallSourceResolvesAgainstTheBlueprint(): void
@@ -759,6 +884,48 @@ class BlueprintLoaderTest extends TestCase
         $this->assertSame('https://example.org/iiif/info.json', $items[0]['media'][1]['source']);
         $this->assertSame('<p>not a path</p>', $items[0]['media'][2]['source']);
         $this->assertSame($this->dir . '/bp/content/set.jsonld', $blueprint->extensionItemSets()[0]['source']);
+    }
+
+    public function testSharedSourceEntriesResolveAgainstTheDeclaringFile(): void
+    {
+        // spec v0.2.0 (#14): itemSets[].source, items[].source and items[].media[].url, also in imported lists
+        $this->writeIn('bp/content/items.json', json_encode([
+            ['source' => './items/b.jsonld', 'media' => [['url' => './media/b.png']]],
+        ]));
+        $path = $this->writeIn('bp/blueprint.json', json_encode([
+            'itemSets' => [['source' => './content/set.jsonld', 'title' => 'Set']],
+            'items' => [
+                ['source' => './content/a.jsonld', 'sites' => ['s'], 'media' => [['url' => './media/a.png'], ['url' => 'https://x.org/a.jpg']]],
+                ['$import' => './content/items.json'],
+            ],
+        ]));
+
+        $blueprint = (new BlueprintLoader())->load($path);
+        $items = $blueprint->items();
+
+        $this->assertSame($this->dir . '/bp/content/set.jsonld', $blueprint->itemSets()[0]['source']);
+        $this->assertSame($this->dir . '/bp/content/a.jsonld', $items[0]['source']);
+        $this->assertSame($this->dir . '/bp/media/a.png', $items[0]['media'][0]['url']);
+        $this->assertSame('https://x.org/a.jpg', $items[0]['media'][1]['url']);
+        $this->assertSame($this->dir . '/bp/content/items/b.jsonld', $items[1]['source']);
+        $this->assertSame($this->dir . '/bp/content/media/b.png', $items[1]['media'][0]['url']);
+        $this->assertTrue($blueprint->isFileSource($this->dir . '/bp/media/a.png'));
+    }
+
+    public function testSelfContainedFlagsARemoteSharedItemSource(): void
+    {
+        $base = $this->write('base.json', json_encode([
+            'install' => ['source' => './core/omeka-s-4.1.1.zip'],
+            'items' => [['source' => 'https://example.org/a.jsonld']],
+        ]));
+
+        $loader = new BlueprintLoader(null, null, true);
+        $loader->load($base);
+
+        $this->assertSame(
+            ["items source 'https://example.org/a.jsonld' in '{$base}' is not a relative path inside the blueprint."],
+            $loader->takeViolations()
+        );
     }
 
     public function testSimpleMediaRelativeUrlResolvesAndAbsoluteUrlStays(): void
@@ -888,8 +1055,7 @@ class BlueprintLoaderTest extends TestCase
 
     public function testAnEmptySourceIsLeftToTheSchema(): void
     {
-        // blueprint:export writes "source": "" for a vocabulary it cannot locate; the schema decides
-        // (v0.1.0 accepts it), and nothing is fetched
+        // the schema decides (v0.2.0 rejects it), and nothing is fetched
         $files = (new BlueprintLoader())->load($this->files(''))->files();
         $this->assertSame('', $files[0]['source']);
     }

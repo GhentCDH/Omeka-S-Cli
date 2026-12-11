@@ -20,6 +20,10 @@ require_once __DIR__ . '/Cli/Extension/ExtensionFixtures.php';
 require_once __DIR__ . '/Database/FakeProcessRunner.php';
 require_once __DIR__ . '/Database/FakeDatabase.php';
 
+// The blueprint spec's fixtures at the pinned release (downloaded once, like the schema)
+require_once __DIR__ . '/Spec/SpecFixtures.php';
+\Tests\Spec\SpecFixtures::fetch();
+
 // Tests start online, whatever the environment exports (an offline build server may set it); tests of
 // offline mode switch it on themselves.
 putenv('OMEKA_S_CLI_OFFLINE');

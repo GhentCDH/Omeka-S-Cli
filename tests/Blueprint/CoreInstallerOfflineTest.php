@@ -35,7 +35,7 @@ class CoreInstallerOfflineTest extends TestCase
         $command->expects($this->never())->method('app');
 
         $this->expectException(OfflineException::class);
-        $this->expectExceptionMessage('Set preferredVersions.omeka (or x-omeka-s-cli.install.source) in the blueprint');
+        $this->expectExceptionMessage('Set preferredVersions.omeka (or install.source) in the blueprint');
 
         (new CoreInstaller($command, $this->createStub(Reporter::class)))->download(new Blueprint([]), '/tmp/omeka-s-offline-test');
     }

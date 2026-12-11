@@ -1,7 +1,8 @@
 <?php
 namespace OSC\Resource;
 
-use OSC\Source\SourceForm;
+use OSC\Source\LocalPath;
+use OSC\Source\Location;
 use OSC\Helper\Config\MediaConfig;
 
 /**
@@ -11,8 +12,9 @@ use OSC\Helper\Config\MediaConfig;
  * - `itemSets` (titles) → `o:item_set` references by `dcterms:title`;
  * - `sites` are not mapped here: they travel through the import config (ItemImportConfig::sites()),
  *   where no sites means the default site;
- * - `media[]` `{url, title, altText}`: an http(s) URL → the `url` ingester, anything else (a path the
- *   loader resolved) → `upload`.
+ * - `media[]` `{url, title, altText}` (also of an entry with a JSON-LD `source`, see media()): the
+ *   loader resolved each url, so a local file → `upload`, an http(s) URL (a `gh:`/`gl:` file included,
+ *   as its raw URL) → the `url` ingester.
  *
  * The documents carry no `o-ref:id`, so an existing resource is found by its title. Pure: no IO.
  */
@@ -45,20 +47,32 @@ final class SimpleContentMapper
             );
         }
 
+        return [$doc, self::media($entry)];
+    }
+
+    /**
+     * The `media` of a simple item or of an item with a JSON-LD `source`, as media configs. Each url
+     * must be resolved (an absolute path or an http(s) URL, as the loader leaves it).
+     *
+     * @return MediaConfig[]
+     * @throws \InvalidArgumentException When a url is not resolved
+     */
+    public static function media(array $entry): array
+    {
         $media = [];
         foreach ((array) ($entry['media'] ?? []) as $simple) {
             if (!is_array($simple) || !isset($simple['url']) || !is_string($simple['url'])) {
                 continue;
             }
-            $isLink = SourceForm::of($simple['url']) === SourceForm::Url;
+            $isUpload = Location::fromResolved($simple['url']) instanceof LocalPath;
             $media[] = MediaConfig::fromArray(array_filter([
-                'ingester' => $isLink ? 'url' : 'upload',
+                'ingester' => $isUpload ? 'upload' : 'url',
                 'source' => $simple['url'],
                 'title' => is_string($simple['title'] ?? null) ? $simple['title'] : null,
                 'altText' => is_string($simple['altText'] ?? null) ? $simple['altText'] : null,
             ], fn($value) => $value !== null));
         }
-        return [$doc, $media];
+        return $media;
     }
 
     private static function document(string $type, array $entry): array

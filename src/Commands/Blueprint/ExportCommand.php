@@ -51,9 +51,10 @@ class ExportCommand extends AbstractBlueprintCommand
     }
 
     /**
-     * Render the blueprint as jsonc: a header comment plus pretty JSON, ending in a newline.
+     * Render the blueprint as jsonc: a header comment plus pretty JSON, ending in a newline. Vocabularies
+     * without a known source are listed in the header, each an entry to complete and add.
      *
-     * @param string[] $unresolvedVocabularies
+     * @param array<int,array<string,string>> $unresolvedVocabularies
      */
     private function render(array $blueprint, array $unresolvedVocabularies): string
     {
@@ -61,8 +62,10 @@ class ExportCommand extends AbstractBlueprintCommand
             . "// First cut: modules, themes, vocabularies and sites; site permissions and the users they name with\n"
             . "// --include site-permissions (settings, other users and resource templates are not exported yet).\n";
         if ($unresolvedVocabularies) {
-            $header .= '// These vocabularies have no source - add a "source" before deploying: '
-                . implode(', ', $unresolvedVocabularies) . ".\n";
+            $header .= "// These vocabularies are left out, their source is unknown; add each to \"vocabularies\" with a \"source\":\n";
+            foreach ($unresolvedVocabularies as $entry) {
+                $header .= '//   ' . json_encode($entry + ['source' => ''], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            }
         }
 
         return $header . $this->output()->render($blueprint, OutputFormat::Json);
