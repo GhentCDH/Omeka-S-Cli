@@ -130,10 +130,16 @@ class CoreInstaller
      * Refuse to deploy onto an already-installed instance without --force; refuse a sync onto one
      * that is not installed at all.
      */
-    public function assertExistingInstallDeployable(DatabaseConfig $database, bool $force): void
+    public function assertExistingInstallDeployable(?DatabaseConfig $database, bool $force): void
     {
         $path = $this->command->resolveOmekaPath();
-        if (!$this->hasOmekaTables($this->connect($database))) {
+        if ($database === null) {
+            // Booting Omeka here would freeze the module list before the modules phase.
+            $exitCode = $this->command->runInNewProcess(['core:status', '--is-installed']);
+            if ($exitCode !== 0) {
+                throw new Exception("Could not confirm an existing Omeka S installation at {$path} (core:status exited with {$exitCode}).");
+            }
+        } elseif (!$this->hasOmekaTables($this->connect($database))) {
             throw new Exception("Omeka S is not installed at {$path}. Omit '--skip core' to install it.");
         }
         if (!$force) {

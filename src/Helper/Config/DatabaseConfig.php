@@ -70,11 +70,27 @@ class DatabaseConfig
      */
     public static function fromOmekaPath(string $omekaPath, array $overrides = []): self
     {
+        return self::load($omekaPath, $overrides);
+    }
+
+    /** During sync, leave explicitly configured non-MySQL drivers to Omeka. */
+    public static function forSync(string $omekaPath): ?self
+    {
+        return self::load($omekaPath, [], allowOtherDrivers: true);
+    }
+
+    private static function load(string $omekaPath, array $overrides, bool $allowOtherDrivers = false): ?self
+    {
         $configFile = rtrim($omekaPath, DIRECTORY_SEPARATOR) . '/config/database.ini';
         $config = [];
 
         if (file_exists($configFile)) {
             $config = Path::readIniFile($configFile, false, "Could not load the database configuration file '{$configFile}'");
+        }
+
+        $driver = $config['driver'] ?? '';
+        if ($allowOtherDrivers && $driver !== '' && $driver !== 'pdo_mysql') {
+            return null;
         }
 
         $overrides = array_filter($overrides, fn($value) => $value !== null && $value !== '');
