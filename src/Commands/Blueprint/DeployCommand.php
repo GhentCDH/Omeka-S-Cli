@@ -151,7 +151,7 @@ class DeployCommand extends AbstractBlueprintCommand
             }
         } elseif (!$dryRun && !$coreDeferred) {
             // ── sync onto an existing instance ──
-            $core->assertExistingInstallDeployable(DatabaseConfig::fromOmekaPath($this->getOmekaPath()), $force);
+            $core->assertExistingInstallDeployable(DatabaseConfig::forSync($this->getOmekaPath()), $force);
         }
 
         // ── remaining phases ────────────────────────────────────────────────────────────────
