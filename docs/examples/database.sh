@@ -59,3 +59,10 @@ omeka-s-cli db:export --gzip - | omeka-s-cli --base-path ~/omeka-s-new db:import
 # --8<-- [end:copy-pipe]
 test "$(items "$NEW_DB")" = "$ITEMS"
 test "$(mysql -u root -p"$DB_ROOT_PASSWORD" -h "$DB_HOST" -N "$NEW_DB" -e "SHOW TABLES LIKE 'osc_marker'")" = ""
+
+# --8<-- [start:clear]
+omeka-s-cli db:clear --force
+# --8<-- [end:clear]
+test "$(mysql -u root -p"$DB_ROOT_PASSWORD" -h "$DB_HOST" -N "$DB_NAME" -e 'SHOW TABLES' | wc -l)" = 0
+rc=0; omeka-s-cli core:status --is-installed || rc=$?
+test "$rc" = 1

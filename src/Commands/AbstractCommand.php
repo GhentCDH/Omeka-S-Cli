@@ -17,6 +17,7 @@ use OSC\Extension\OutputFormat;
 use Exception;
 use OSC\Exceptions\IgnoredNotFoundException;
 use OSC\Exceptions\OmekaNeedsMigrationException;
+use OSC\Exceptions\OmekaDatabaseUnreachableException;
 use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Helper\Offline;
 use OSC\Manager\Module\Manager as ModuleRepositoryManager;
@@ -478,8 +479,9 @@ abstract class AbstractCommand extends Command
      * active global administrator ({@see OmekaContext::readyInstance()}, which extension commands get too), so
      * no command works on a half-migrated database; only core:migrate takes omekaContext()->installedInstance().
      *
-     * @throws OmekaNotInstalledException   When Omeka S is not installed
-     * @throws OmekaNeedsMigrationException When database migrations are pending
+     * @throws OmekaNotInstalledException        When Omeka S is not installed
+     * @throws OmekaDatabaseUnreachableException When its database can't be reached
+     * @throws OmekaNeedsMigrationException      When database migrations are pending
      */
     public function getOmekaInstance(): OmekaInstance {
         return $this->omekaContext()->readyInstance();

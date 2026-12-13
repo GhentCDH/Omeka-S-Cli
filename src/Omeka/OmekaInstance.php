@@ -6,6 +6,7 @@ use Laminas\Mvc\Application;
 use Laminas\ServiceManager\ServiceManager;
 use Omeka\Api\Manager as ApiManager;
 use Omeka\Mvc\Status;
+use OSC\Exceptions\OmekaDatabaseUnreachableException;
 use OSC\Exceptions\OmekaNeedsMigrationException;
 use OSC\Exceptions\OmekaNotInstalledException;
 
@@ -42,10 +43,37 @@ class OmekaInstance implements \OSC\Extension\Omeka
         return $this->getServiceManager()->get('Omeka\Status');
     }
 
-    /** @throws OmekaNotInstalledException When Omeka S is not installed (no database tables yet) */
+    /**
+     * Whether Omeka S is installed (its database has its tables).
+     *
+     * Omeka S takes any failure of its module query for "not installed"
+     * (Omeka\Service\ModuleManagerFactory), also a database it can't reach. So when it says not
+     * installed, its own connection is tried: a database that can't be reached is an error, not "not
+     * installed". The connection is Omeka's Doctrine object: untyped, the PHAR prefixes Doctrine.
+     *
+     * @throws OmekaDatabaseUnreachableException When the database can't be reached
+     */
+    public function isInstalled(): bool
+    {
+        if ($this->getStatus()->isInstalled()) {
+            return true;
+        }
+        $connection = $this->getServiceManager()->get('Omeka\Connection');
+        try {
+            $connection->connect();
+        } catch (\Exception $e) {
+            throw new OmekaDatabaseUnreachableException($e->getMessage(), $e);
+        }
+        return false;
+    }
+
+    /**
+     * @throws OmekaNotInstalledException        When Omeka S is not installed (no database tables yet)
+     * @throws OmekaDatabaseUnreachableException When the database can't be reached
+     */
     public function assertInstalled(): void
     {
-        if (!$this->getStatus()->isInstalled()) {
+        if (!$this->isInstalled()) {
             throw new OmekaNotInstalledException();
         }
     }

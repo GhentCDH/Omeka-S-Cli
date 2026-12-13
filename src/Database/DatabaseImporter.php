@@ -37,13 +37,6 @@ final class DatabaseImporter
         })();
         $this->reporter->info("Load {$dump->display()}", work: fn () => $this->tools->load($this->config, $blocks));
 
-        $this->reporter->info(sprintf(
-            "Emptied database '%s': %d table(s), %d view(s), %d routine(s), %d event(s) dropped.",
-            $this->database->name(),
-            $drops->tables,
-            $drops->views,
-            $drops->routines,
-            $drops->events
-        ));
+        $this->reporter->info((new EmptiedDatabaseMessage($this->database->name(), $drops))->text());
     }
 }

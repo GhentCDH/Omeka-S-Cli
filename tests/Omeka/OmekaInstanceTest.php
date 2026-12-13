@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Omeka;
 
+use OSC\Exceptions\OmekaDatabaseUnreachableException;
 use OSC\Exceptions\OmekaNeedsMigrationException;
 use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Omeka\OmekaInstance;
@@ -12,6 +13,7 @@ use Tests\Support\FakeOmekaInstance;
 #[CoversClass(OmekaInstance::class)]
 #[UsesClass(OmekaNotInstalledException::class)]
 #[UsesClass(OmekaNeedsMigrationException::class)]
+#[UsesClass(OmekaDatabaseUnreachableException::class)]
 class OmekaInstanceTest extends TestCase
 {
     use FakeOmekaInstance;
@@ -53,5 +55,34 @@ class OmekaInstanceTest extends TestCase
     {
         $this->fakeOmekaInstance('/var/www/omeka-s', needsVersionUpdate: true)->assertReady();
         $this->addToAssertionCount(1);
+    }
+
+    public function testAnInstalledOmekaSIsNotCheckedAgain(): void
+    {
+        // installed: the connection is never asked (it would throw)
+        $this->assertTrue($this->fakeOmekaInstance('/var/www/omeka-s', connectionError: new \RuntimeException('x'))->isInstalled());
+    }
+
+    public function testAnEmptyReachableDatabaseIsNotInstalled(): void
+    {
+        $this->assertFalse($this->fakeOmekaInstance('/var/www/omeka-s', isInstalled: false)->isInstalled());
+    }
+
+    /** Omeka S takes any failure of its module query for "not installed"; a database it can't reach is an error. */
+    public function testAnUnreachableDatabaseIsAnError(): void
+    {
+        $this->expectException(OmekaDatabaseUnreachableException::class);
+        $this->expectExceptionMessage("Cannot connect to the database of Omeka S: Access denied for user 'omeka'");
+        $this->fakeOmekaInstance(
+            '/var/www/omeka-s',
+            isInstalled: false,
+            connectionError: new \RuntimeException("Access denied for user 'omeka'")
+        )->isInstalled();
+    }
+
+    public function testTheGuardReportsAnUnreachableDatabase(): void
+    {
+        $this->expectException(OmekaDatabaseUnreachableException::class);
+        $this->fakeOmekaInstance('/var/www/omeka-s', isInstalled: false, connectionError: new \RuntimeException('refused'))->assertInstalled();
     }
 }

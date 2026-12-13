@@ -16,9 +16,14 @@ use RuntimeException;
  * Reading the ini file directly (instead of asking the Omeka service manager for a connection)
  * keeps the database commands usable on an instance that can not be bootstrapped anymore, which
  * is exactly the situation in which a backup or a restore is needed.
+ *
+ * MySQL and MariaDB only (MYSQL_DRIVERS); another driver is refused.
  */
 class DatabaseConfig
 {
+    /** The drivers of a MySQL or MariaDB server; database.ini without a driver means pdo_mysql, as for Omeka S. */
+    public const MYSQL_DRIVERS = ['pdo_mysql', 'mysqli'];
+
     /**
      * Seconds to wait for the database server to accept a connection, instead of pdo_mysql's 30: an
      * unreachable database fails quickly (also Omeka S's own connection, see OmekaInstanceFactory).
@@ -85,11 +90,16 @@ class DatabaseConfig
         $host = (string) ($overrides['host'] ?? $config['host'] ?? 'localhost');
         $port = (int) ($overrides['port'] ?? $config['port'] ?? 3306);
         $socket = $config['unix_socket'] ?? null;
+        $driver = self::otherDriver($config);
 
+        if ($driver !== null) {
+            throw new InvalidArgumentException(
+                "'{$configFile}' uses the database driver '{$driver}': only MySQL and MariaDB (pdo_mysql or mysqli) are supported."
+            );
+        }
         if (!$config && (!$dbname || !$user)) {
-            throw new Exception(
-                "Could not read the database configuration from '{$configFile}'. "
-                . "Create it with 'config:create-db-ini' or pass --dbname/--username/--password."
+            throw new InvalidArgumentException(
+                "Could not read the database configuration from '{$configFile}'. Create it with 'config:create-db-ini'."
             );
         }
         if (!$dbname) {
@@ -100,6 +110,30 @@ class DatabaseConfig
         }
 
         return new self($dbname, $user, $password, $host, $port ?: 3306, $socket ? (string) $socket : null);
+    }
+
+    /**
+     * Whether the config/database.ini of $omekaPath configures a database: a MySQL one with a dbname and a
+     * user, or one of another driver (its own settings). A missing file, or Omeka's empty template, does
+     * not. A file that cannot be read or parsed is an error, never "not configured": that would overwrite it.
+     *
+     * @throws RuntimeException When the file exists but cannot be read or parsed
+     */
+    public static function isConfiguredAt(string $omekaPath): bool
+    {
+        $configFile = rtrim($omekaPath, DIRECTORY_SEPARATOR) . '/config/database.ini';
+        if (!file_exists($configFile)) {
+            return false;
+        }
+        $config = Path::readIniFile($configFile, false, "Could not load the database configuration file '{$configFile}'");
+        return self::otherDriver($config) !== null || (!empty($config['dbname']) && !empty($config['user']));
+    }
+
+    /** The driver a database.ini names when it is not MySQL's, else null (none means MySQL). */
+    private static function otherDriver(array $config): ?string
+    {
+        $driver = (string) ($config['driver'] ?? '');
+        return $driver === '' || in_array($driver, self::MYSQL_DRIVERS, true) ? null : $driver;
     }
 
     public function getDbname(): string

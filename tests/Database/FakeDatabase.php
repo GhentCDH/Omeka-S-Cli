@@ -9,6 +9,9 @@ use OSC\Database\DropStatements;
  */
 final class FakeDatabase implements DatabaseObjects
 {
+    /** Whether dropAll() ran. */
+    public bool $droppedAll = false;
+
     /**
      * @param string[] $tables
      * @param string[] $views
@@ -43,5 +46,11 @@ final class FakeDatabase implements DatabaseObjects
     {
         $routines = $this->hasRoutines ? [['name' => 'osc_p', 'type' => 'PROCEDURE']] : [];
         return DropStatements::fromObjects($this->tables, $this->views, $routines, $this->hasEvents ? ['osc_e'] : []);
+    }
+
+    public function dropAll(): DropStatements
+    {
+        $this->droppedAll = true;
+        return $this->dropStatements();
     }
 }

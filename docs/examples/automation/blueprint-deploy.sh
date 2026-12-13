@@ -35,7 +35,8 @@ test "$(omeka-s-cli resource-template:list --json | jq '[.[] | select(.label == 
 # a user added by hand is gone after a reset
 omeka-s-cli user:add reviewer@example.org "Temporary Reviewer" reviewer --quiet
 # --8<-- [start:reset]
-omeka-s-cli blueprint:deploy ~/blueprints/site.blueprint.jsonc --base-path /var/www/omeka-s --force \
+omeka-s-cli db:clear --force
+omeka-s-cli blueprint:deploy ~/blueprints/site.blueprint.jsonc --base-path /var/www/omeka-s \
     --admin-password "$ADMIN_PASSWORD"
 # --8<-- [end:reset]
 omeka-s-cli core:status --is-ready

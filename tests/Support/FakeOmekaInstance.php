@@ -19,6 +19,7 @@ trait FakeOmekaInstance
      * @param string[] $frameworkModules The framework modules (ApplicationConfig['modules']), loaded before them
      * @param bool $needsVersionUpdate Whether the code is newer than the installed version label
      * @param bool $needsMigration Whether database migrations are pending
+     * @param \Throwable|null $connectionError What connecting to the database throws (null: it connects)
      */
     private function fakeOmekaInstance(
         string $path,
@@ -27,6 +28,7 @@ trait FakeOmekaInstance
         array $frameworkModules = ['Laminas\Router', 'Omeka'],
         bool $needsVersionUpdate = false,
         bool $needsMigration = false,
+        ?\Throwable $connectionError = null,
     ): OmekaInstance {
         $loaded = [];
         foreach ($frameworkModules as $name) {
@@ -52,11 +54,27 @@ trait FakeOmekaInstance
         $status->method('needsVersionUpdate')->willReturn($needsVersionUpdate);
         $status->method('needsMigration')->willReturn($needsMigration);
 
+        // Omeka's Doctrine connection, as far as OmekaInstance uses it
+        $connection = new class ($connectionError) {
+            public function __construct(private readonly ?\Throwable $error)
+            {
+            }
+
+            public function connect(): bool
+            {
+                if ($this->error !== null) {
+                    throw $this->error;
+                }
+                return true;
+            }
+        };
+
         $services = new ServiceManager(['services' => [
             'ApplicationConfig' => ['modules' => $frameworkModules],
             'ModuleManager' => $laminasModules,
             'Omeka\ModuleManager' => $this->createStub(OmekaModuleManager::class),
             'Omeka\Status' => $status,
+            'Omeka\Connection' => $connection,
         ]]);
         $application = $this->createStub(Application::class);
         $application->method('getServiceManager')->willReturn($services);

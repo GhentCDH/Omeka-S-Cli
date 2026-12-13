@@ -3,6 +3,7 @@
 namespace OSC\Cli\Extension;
 
 use OSC\Cli\GlobalOptions;
+use OSC\Exceptions\OmekaDatabaseUnreachableException;
 use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Extension\Command;
 use OSC\Extension\Context;
@@ -63,6 +64,7 @@ final class ExtensionLoader
      * @return array<string, mixed> Active module name => its omeka_s_cli config, null when it has none
      * @throws ExtensionsUnavailable When no Omeka S is found
      * @throws OmekaNotInstalledException When it is not installed
+     * @throws OmekaDatabaseUnreachableException When its database can't be reached
      * @throws \Exception When the base path is invalid or Omeka S fails to start
      */
     private function moduleConfigs(): array

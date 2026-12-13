@@ -99,7 +99,7 @@ $import: Source '../shared/modules.jsonc' in '.../library/library.blueprint.json
 
 `--dry-run` loads and validates the blueprint and lists what the deploy would do, without changing
 anything. On an installed instance, add `--skip core` as you would for the real deploy; otherwise the
-dry run also lists the core phase, which would reset the instance:
+dry run also lists the core phase, which installs Omeka S:
 
 ```bash
 --8<-- "docs/examples/blueprints.sh:dry-run"
@@ -145,8 +145,9 @@ To apply a blueprint to an instance that is already installed, skip the core pha
 ```
 
 Without `--force`, the deploy refuses to touch an installed instance. Without `--skip core`, the core
-phase runs and **resets the instance**: it drops all database tables and installs Omeka S again (see
-[the core phase](../automation/blueprints.md#the-core-phase)).
+phase refuses an installed instance; to install it again, empty its database with `db:clear` first (see
+[the core phase](../automation/blueprints.md#the-core-phase)). `--force` without `--skip core` still
+resets it, but that is deprecated.
 
 The deploy runs the phases in a fixed order and installs each module in a separate process, so a
 module that depends on another one finds it active. See

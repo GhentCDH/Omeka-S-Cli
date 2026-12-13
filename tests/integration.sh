@@ -1361,6 +1361,12 @@ fi
 assert_success         "an import whose first connection closed during the load succeeds" \
     bash -c "$CLI --base-path $T db:import --force $DB_DIR/slow.sql & pid=\$!; sleep 3; bash $DB_DIR/close-idle.sh; wait \$pid"
 
+# db:clear on the second instance (its database.ini, read by the db commands)
+assert_output_contains "without a terminal db:clear needs --force"  "confirm with --force"  bash -c "$CLI --base-path $T db:clear < /dev/null"
+assert_success         "db:clear --force empties the database"      $CLI --base-path "$T" db:clear --force
+assert_output_is       "nothing is left in it"                      "0"  $ROOT_SQL -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'omeka_dbtarget'"
+assert_output_is       "and omeka is unchanged"                     "$ITEMS_BEFORE"  $ROOT_SQL omeka -e "$ITEM_COUNT"
+
 # clean up: omeka as it was before the section
 run "restore omeka from the first export"                           $CLI db:import --force "$DB_DIR/a.sql.gz"
 run "remove the item whose title looks like SQL"                    bash -c "$CLI item:delete \$($CLI item:list -p dcterms:identifier=osc-db-sql-title --json | jq '.[0].id')"
@@ -1384,6 +1390,25 @@ section "Blueprints"
 BP=/app/omeka-s-cli/examples/blueprint/site.blueprint.jsonc
 # the example's resource template lives in ../resource-template, outside the blueprint's directory
 BP_ROOT=(--root /app/omeka-s-cli/examples)
+
+# whether Omeka S is installed is core:status's answer, never the deploy's own query. A real copy: Omeka S
+# finds its folder from its own bootstrap.php, so a symlinked layout would read the original's database.ini.
+# Stock Omeka S ignores `driver` (always pdo_mysql), so a SQLite database.ini is a database it can't reach.
+C=/tmp/osc-bp-copy
+run "copy the instance"                                             bash -c "rm -rf $C && cp -a /var/www/omeka-s $C"
+run "give the copy a wrong database password"                      bash -c "printf 'user = \"omeka\"\npassword = \"wrong\"\ndbname = \"omeka\"\nhost = \"db\"\n' > $C/config/database.ini"
+assert_output_is       "core:status --is-installed exits 255 when the database can't be reached" "255" \
+    bash -c "$CLI --base-path $C core:status --is-installed >/dev/null 2>&1; echo \$?"
+assert_output_contains "and says why"                               "Cannot connect to the database of Omeka S"  $CLI --base-path "$C" core:status --is-installed
+assert_output_contains "blueprint:deploy --skip core says it could not check" "Could not check whether Omeka S is installed" \
+    $CLI --base-path "$C" blueprint:deploy "$BP" --skip core --force "${BP_ROOT[@]}"
+run "give the copy a SQLite database.ini"                          bash -c "printf 'driver = \"pdo_sqlite\"\npath = \"$C/omeka.db\"\n' > $C/config/database.ini"
+assert_output_contains "with another driver, blueprint:deploy --skip core asks Omeka S" "Could not check whether Omeka S is installed" \
+    $CLI --base-path "$C" blueprint:deploy "$BP" --skip core --force "${BP_ROOT[@]}"
+assert_fail            "and never reads database.ini itself" \
+    bash -c "$CLI --base-path $C blueprint:deploy $BP --skip core --force ${BP_ROOT[*]} 2>&1 | grep -q 'The database name is required'"
+assert_output_contains "db:export refuses another driver"           "only MySQL and MariaDB"  $CLI --base-path "$C" db:export /tmp/osc-sqlite.sql
+run "remove the copy"                                               rm -rf "$C" /tmp/osc-sqlite.sql
 
 assert_output_contains "blueprint:validate rejects a reference outside the root" "outside the root" \
     $CLI blueprint:validate "$BP"
@@ -1751,7 +1776,8 @@ run            "remove the download"                                       rm -r
 # it continues in after the core install, must find the instance through --base-path alone, not by
 # searching the working directory. Resets the instance (database.ini is reused), so keep this last.
 assert_success "blueprint:deploy with the core phase works outside the Omeka S directory" \
-    bash -c "cd /tmp && $CLI blueprint:deploy $BP ${BP_ROOT[*]} --base-path /var/www/omeka-s --force"
+    bash -c "cd /tmp && set -o pipefail && $CLI blueprint:deploy $BP ${BP_ROOT[*]} --base-path /var/www/omeka-s --force 2>&1 | tee /tmp/bp-reset.log"
+assert_success "the --force reset says it is deprecated"                    grep -q "is deprecated and will be removed in 2.0" /tmp/bp-reset.log
 assert_output_is "the deploy from outside the Omeka S directory applied its settings" '"Blueprint Demo"' \
     bash -c "cd /tmp && $CLI config:get installation_title --base-path /var/www/omeka-s"
 # no --admin-* flags were passed, so the administrator comes from the blueprint's install.admin

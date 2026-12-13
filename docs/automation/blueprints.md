@@ -218,13 +218,19 @@ The core phase runs whenever you do not skip it, and needs `--base-path`. It:
 1. downloads Omeka S into `--base-path`, unless that directory already holds an Omeka S installation.
    It installs the release ZIP of `install.source` when the blueprint gives one, else the release of
    `preferredVersions.omeka`, else the latest release.
-2. writes `config/database.ini` from the `--db-*` options, unless the file already holds credentials.
-3. checks that the database is reachable. If Omeka S is already installed in it, the deploy stops,
-   unless you pass `--force`: then it **drops all tables** of the database.
+2. writes `config/database.ini` from the `--db-*` options, unless the file already configures a
+   database (credentials, or another driver's settings).
+3. asks `core:status --is-installed` whether Omeka S is installed. If it is, the deploy stops: use
+   `--skip core` to deploy onto it, or empty the database with `db:clear` first. If the database can't
+   be reached, the deploy stops with the connection error.
 4. installs Omeka S with the `title`, `locale` and `timezone` from the blueprint's `install` (defaults
    `Omeka S`, `en_US`, `UTC`) and the administrator from the `--admin-*` options or `install.admin`.
 
-So `--force` without `--skip core` resets an instance and deploys the blueprint on a clean database:
+!!! note "`--force` in the core phase is deprecated"
+    With `--force`, the core phase still resets an installed instance (it empties the database as
+    `db:clear` does), with a warning. This will be removed in 2.0: run `db:clear` first instead.
+
+To reset an instance and deploy the blueprint on a clean database, empty it first:
 
 ```bash
 --8<-- "docs/examples/automation/blueprint-deploy.sh:reset"
@@ -233,7 +239,8 @@ So `--force` without `--skip core` resets an instance and deploys the blueprint 
 !!! warning "A reset deletes all content"
     Items, media, sites, users and settings are gone after a reset. Back up the database first.
 
-A reset keeps the existing `database.ini`, so the `--db-*` options are not needed (and are ignored).
+A reset keeps the existing `database.ini`, so the `--db-*` options are not needed (given anyway, they
+are not used, and the deploy says so).
 The files in `modules/` and `themes/` stay; the module and theme phases install them again. Pass
 `--admin-password` again: without it, the new administrator gets the password from
 `install.admin.password`, else `admin`.

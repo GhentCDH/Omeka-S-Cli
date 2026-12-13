@@ -69,7 +69,8 @@ installed
 ```
 
 For scripts, the `--is-installed`, `--needs-migration` and `--is-ready` flags print nothing and
-answer through the exit code (0 for yes, 1 for no). That makes an installation step safe to re-run:
+answer through the exit code (0 for yes, 1 for no). When the database can't be reached, they fail with the
+connection error and exit code 255; a database host that does not answer at all takes up to 10 seconds. That makes an installation step safe to re-run:
 
 ```bash
 --8<-- "docs/examples/core.sh:is-installed"

@@ -4,7 +4,6 @@ namespace OSC\Commands\Blueprint;
 use Exception;
 use OSC\Blueprint\BlueprintApplier;
 use OSC\Blueprint\CoreInstaller;
-use OSC\Helper\Config\DatabaseConfig;
 use OSC\Helper\Config\UserConfig;
 use OSC\Helper\Path;
 
@@ -33,7 +32,7 @@ class DeployCommand extends AbstractBlueprintCommand
         parent::__construct('blueprint:deploy', 'Deploy an Omeka S site from a blueprint');
         $this->argument('<source>', 'Path or URL to the blueprint (jsonc allowed)');
         $this->option('-u --update', 'Re-download and update resources that already exist', 'boolval', false);
-        $this->option('-f --force', 'Allow deploying onto an installed instance (resets it when the core phase runs)', 'boolval', false);
+        $this->option('-f --force', 'Allow deploying onto an installed instance (with the core phase: reset it, deprecated: run db:clear first)', 'boolval', false);
         $this->option(
             '--skip',
             'Comma-separated phases to skip (core, modules, themes, files, vocabularies, resourceTemplates, users, sites, itemSets, items, settings)'
@@ -132,10 +131,10 @@ class DeployCommand extends AbstractBlueprintCommand
                     );
                 }
                 $targetPath = rtrim(Path::toAbsolutePath($basePath, $this->getCwd()), DIRECTORY_SEPARATOR);
-                $database = DatabaseConfig::fromOmekaPath($targetPath, [
+                $databaseOptions = [
                     'host' => $dbHost, 'port' => $dbPort, 'dbname' => $dbName,
                     'username' => $dbUser, 'password' => $dbPassword,
-                ]);
+                ];
                 $installAdmin = $blueprint->install()['admin'] ?? [];
                 $admin = new UserConfig(
                     $adminName ?? $installAdmin['name'] ?? 'Admin',
@@ -143,7 +142,7 @@ class DeployCommand extends AbstractBlueprintCommand
                     $adminPassword ?? $installAdmin['password'] ?? 'admin',
                 );
 
-                $core->run($blueprint, $targetPath, $database, $admin, $force);
+                $core->run($blueprint, $targetPath, $databaseOptions, $admin, $force);
 
                 // core is installed now: run the remaining phases in a fresh process so it is seen
                 $this->reExecRemaining($source, $root, $skipPhases, $this->mergeSkip($deferPhases, ['core']), $update, $selfContained, 'Core installed');
@@ -151,7 +150,7 @@ class DeployCommand extends AbstractBlueprintCommand
             }
         } elseif (!$dryRun && !$coreDeferred) {
             // ── sync onto an existing instance ──
-            $core->assertExistingInstallDeployable(DatabaseConfig::fromOmekaPath($this->getOmekaPath()), $force);
+            $core->assertExistingInstallDeployable($force);
         }
 
         // ── remaining phases ────────────────────────────────────────────────────────────────

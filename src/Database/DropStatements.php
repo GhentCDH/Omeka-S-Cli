@@ -6,13 +6,18 @@ use InvalidArgumentException;
 
 /**
  * The SQL that drops every object of a database: views, then tables (foreign key checks off), then
- * procedures, functions and events; a table's triggers go with it. It is the start of the client's
- * input in an import, so nothing is dropped unless the client connected, and the drops run on the
- * connection the dump is loaded on.
+ * procedures, functions and events; a table's triggers go with it. In an import it is the start of the
+ * client's input, so nothing is dropped unless the client connected, and the drops run on the
+ * connection the dump is loaded on; db:clear runs the statements one by one (DatabaseObjects::dropAll()).
  */
 final readonly class DropStatements
 {
+    /**
+     * @param list<string> $statements The statements in run order, without their ';' (none when nothing is dropped)
+     * @param string       $sql        The statements as one script, for the client
+     */
     private function __construct(
+        public array $statements,
         public string $sql,
         public int $tables,
         public int $views,
@@ -46,13 +51,15 @@ final readonly class DropStatements
             $statements[] = 'DROP EVENT IF EXISTS ' . self::quote($event);
         }
 
-        $sql = '';
         if ($statements !== []) {
-            $sql = "SET @osc_foreign_key_checks = @@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS = 0;\n"
-                . implode(";\n", $statements) . ";\n"
-                . "SET FOREIGN_KEY_CHECKS = @osc_foreign_key_checks;\n";
+            $statements = [
+                'SET @osc_foreign_key_checks = @@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS = 0',
+                ...$statements,
+                'SET FOREIGN_KEY_CHECKS = @osc_foreign_key_checks',
+            ];
         }
-        return new self($sql, count($tables), count($views), count($routines), count($events));
+        $sql = $statements === [] ? '' : implode(";\n", $statements) . ";\n";
+        return new self($statements, $sql, count($tables), count($views), count($routines), count($events));
     }
 
     private static function quote(string $identifier): string

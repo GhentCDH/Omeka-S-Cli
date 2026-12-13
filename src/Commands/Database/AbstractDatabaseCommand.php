@@ -5,6 +5,7 @@ namespace OSC\Commands\Database;
 use OSC\Commands\AbstractCommand;
 use OSC\Database\ClientTools;
 use OSC\Database\ClientToolsLocator;
+use OSC\Database\DatabaseObjects;
 use OSC\Database\PdoDatabase;
 use OSC\Helper\Config\DatabaseConfig;
 use OSC\Helper\SystemProcessRunner;
@@ -20,7 +21,7 @@ abstract class AbstractDatabaseCommand extends AbstractCommand
 
     private ?PDO $connection = null;
 
-    private ?PdoDatabase $database = null;
+    private ?DatabaseObjects $database = null;
 
     private ?ClientTools $clientTools = null;
 
@@ -34,7 +35,7 @@ abstract class AbstractDatabaseCommand extends AbstractCommand
         return $this->connection ??= $this->databaseConfig()->connect();
     }
 
-    protected function database(): PdoDatabase
+    protected function database(): DatabaseObjects
     {
         return $this->database ??= new PdoDatabase($this->connection(), $this->databaseConfig()->getDbname());
     }
