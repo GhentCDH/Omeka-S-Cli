@@ -37,4 +37,20 @@ class DropStatementsTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         DropStatements::fromObjects([], [], [['name' => 'x', 'type' => 'TABLE; DROP DATABASE y']], []);
     }
+
+    public function testTheStatementsAreListedInRunOrder(): void
+    {
+        $drops = DropStatements::fromObjects(['item'], ['v'], [], []);
+        $this->assertSame([
+            'SET @osc_foreign_key_checks = @@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS = 0',
+            'DROP VIEW IF EXISTS `v`',
+            'DROP TABLE IF EXISTS `item`',
+            'SET FOREIGN_KEY_CHECKS = @osc_foreign_key_checks',
+        ], $drops->statements);
+    }
+
+    public function testNoObjectsGiveNoStatements(): void
+    {
+        $this->assertSame([], DropStatements::fromObjects([], [], [], [])->statements);
+    }
 }

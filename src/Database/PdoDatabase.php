@@ -48,6 +48,16 @@ final class PdoDatabase implements DatabaseObjects
         return DropStatements::fromObjects($this->tables(), $this->views(), $this->routines(), $this->events());
     }
 
+    public function dropAll(): DropStatements
+    {
+        $drops = $this->dropStatements();
+        // one by one: in a multi-statement exec(), PDO reports only the first statement's error
+        foreach ($drops->statements as $statement) {
+            $this->pdo->exec($statement);
+        }
+        return $drops;
+    }
+
     /** @return list<array{name: string, type: 'PROCEDURE'|'FUNCTION'}> */
     private function routines(): array
     {

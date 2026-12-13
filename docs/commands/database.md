@@ -1,8 +1,9 @@
 # Database
 
 `db:export` and `db:import` back up and restore the database of an Omeka S instance, or copy it to
-another one. They run the MariaDB (or MySQL) client tools with the credentials in `config/database.ini`,
-and never start Omeka S, so they also work on an instance that is broken.
+another one. They run the MariaDB (or MySQL) client tools with the credentials in `config/database.ini`.
+`db:clear` empties the database. The commands never start Omeka S, so they also work on an instance that
+is broken.
 
 ## Back up the database
 
@@ -101,13 +102,32 @@ database is emptied. Use `--gzip` in a pipe: the import can't see whether the ex
 compressed dump only gets its end when the export completes, so a failed export is refused instead of
 loaded in part. Plain SQL cut short can't be told from a complete dump.
 
+## Empty the database
+
+`db:clear` drops every table, view, routine and event in the database; the database itself stays. Omeka S
+is then no longer installed: install it again with `core:install`, or with a `blueprint:deploy` that runs
+the core phase. On a terminal it asks first; in a script, confirm with `--force`:
+
+```bash
+--8<-- "docs/examples/database.sh:clear"
+```
+
+```text
+Emptied database 'omeka': 31 table(s), 0 view(s), 0 routine(s), 0 event(s) dropped.
+Database 'omeka' cleared.
+```
+
+There is no undo: export the database first if you may want it back.
+
 ## Requirements and limits
 
-- **Client tools.** The commands run `mariadb-dump` and `mariadb`, or `mysqldump` and `mysql` when
+- **MySQL or MariaDB only.** A `config/database.ini` that names another driver (for example
+  `pdo_sqlite` on a patched Omeka S) is refused.
+- **Client tools.** `db:export` and `db:import` run `mariadb-dump` and `mariadb`, or `mysqldump` and `mysql` when
   MariaDB's are not installed. MariaDB's tools also work with a MySQL server, and only they can leave
   out table rows: without them, `--exclude-data` is refused and the `session` rows are included.
   Install them with `apt install mariadb-client` (Debian, Ubuntu) or `dnf install mariadb`
-  (Fedora, RHEL).
+  (Fedora, RHEL). `db:clear` needs no client tools.
 - **Database rights.** The user in `config/database.ini` needs all rights on its own database
   (`GRANT ALL ON omeka.* TO 'omeka'@'%'`), and should have rights on that database only: an import
   runs the SQL of the dump with them.
@@ -133,3 +153,5 @@ All commands also accept the [global options](../reference/global-options.md).
 --8<-- "build/docs/commands/db-export.md"
 
 --8<-- "build/docs/commands/db-import.md"
+
+--8<-- "build/docs/commands/db-clear.md"

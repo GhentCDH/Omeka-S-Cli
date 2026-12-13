@@ -6,6 +6,7 @@ use OSC\Cli\Reporter;
 use OSC\Database\ClientTools;
 use OSC\Database\DatabaseImporter;
 use OSC\Database\DropStatements;
+use OSC\Database\EmptiedDatabaseMessage;
 use OSC\Database\DumpCompatibility;
 use OSC\Database\DumpFile;
 use OSC\Database\DumpLines;
@@ -21,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(ClientTools::class)]
 #[UsesClass(DumpCompatibility::class)]
 #[UsesClass(DropStatements::class)]
+#[UsesClass(EmptiedDatabaseMessage::class)]
 #[UsesClass(DumpFile::class)]
 #[UsesClass(DumpLines::class)]
 #[UsesClass(LinePiece::class)]

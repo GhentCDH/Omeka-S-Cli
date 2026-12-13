@@ -2,23 +2,22 @@
 namespace OSC\Blueprint;
 
 use Exception;
+use InvalidArgumentException;
 use OSC\Cli\Reporter;
 use OSC\Commands\AbstractCommand;
 use OSC\Helper\Config\DatabaseConfig;
 use OSC\Helper\Config\UserConfig;
 use OSC\Helper\Offline;
-use OSC\Helper\Path;
-use PDO;
-use Throwable;
 
 /**
- * The deploy "core" phase: download the Omeka S core (if absent), write database.ini, reset an
- * existing install (with --force) and install the core.
+ * The deploy "core" phase: download the Omeka S core (if absent), write database.ini (when it configures
+ * no database), and install the core, unless Omeka S is installed already (the deprecated --force reset
+ * empties its database first, through db:clear).
  *
- * Detection and reset use a raw PDO connection (no Omeka bootstrap); the install runs in-process,
- * which boots Omeka on the freshly reset/empty database — the standard single-process install path.
- * A helper for {@see \OSC\Commands\Blueprint\DeployCommand}; it drives the existing core:* commands
- * through the invoking command.
+ * No database access of its own: whether Omeka S is installed is core:status --is-installed's answer, in a
+ * child process; the reset is db:clear; the install runs core:install in-process, on the empty database.
+ * A helper for {@see \OSC\Commands\Blueprint\DeployCommand}; it drives the existing commands through the
+ * invoking command.
  */
 class CoreInstaller
 {
@@ -31,53 +30,48 @@ class CoreInstaller
     }
 
     /**
-     * Whether a database.ini holds real credentials (a dbname and a user). A missing file, or Omeka's
-     * empty template, has none. A file that cannot be read or parsed is an error, never "none": that
-     * would overwrite it.
-     *
-     * @internal public for the tests
-     *
-     * @throws \RuntimeException When the file exists but cannot be read or parsed
-     */
-    public static function hasCredentials(string $iniPath): bool
-    {
-        if (!file_exists($iniPath)) {
-            return false;
-        }
-        $existing = Path::readIniFile($iniPath, false, "Could not load the database configuration file '{$iniPath}'");
-        return !empty($existing['dbname']) && !empty($existing['user']);
-    }
-
-    /**
      * Ensure the core is downloaded, configured and installed at $targetPath.
+     *
+     * @param array<string, ?string> $databaseOptions The deploy's --db-* options ('host', 'port', 'dbname',
+     *                                                'username', 'password'; null when not given), used
+     *                                                only when database.ini configures no database
      */
-    public function run(Blueprint $blueprint, string $targetPath, DatabaseConfig $database, UserConfig $admin, bool $force): void
+    public function run(Blueprint $blueprint, string $targetPath, array $databaseOptions, UserConfig $admin, bool $force): void
     {
         $this->reporter->section('Core');
+
+        // the credentials first: missing --db-* options are refused before the core is downloaded
+        $database = null;
+        if (!DatabaseConfig::isConfiguredAt($targetPath)) {
+            $database = $this->databaseFromOptions($targetPath, $databaseOptions);
+        } elseif (array_filter($databaseOptions, fn ($value) => $value !== null && $value !== '')) {
+            $this->reporter->note('config/database.ini already configures a database: the --db-* options are not used.');
+        }
 
         // 1. core files
         $this->download($blueprint, $targetPath);
 
         // 2. database.ini. Omeka's core zip ships an empty template, so "the file exists" is not
-        //    enough: write our credentials whenever the current file has none (fresh install), and
-        //    keep it only when it already holds real credentials (a reset reuses them).
-        $iniPath = $targetPath . '/config/database.ini';
-        if (!self::hasCredentials($iniPath)) {
+        //    enough: write our credentials whenever the file configures no database (fresh install), and
+        //    keep it when it does (a reset reuses it; another driver's settings are left alone).
+        if (!DatabaseConfig::isConfiguredAt($targetPath)) {
             $this->reporter->note('Writing database.ini ...');
-            $database->writeIniFile($iniPath);
+            ($database ?? $this->databaseFromOptions($targetPath, $databaseOptions))->writeIniFile($targetPath . '/config/database.ini');
         }
 
-        // 3. detect an existing install and reset it (guarded by --force)
-        $pdo = $this->connect($database);
-        if ($this->hasOmekaTables($pdo)) {
+        // 3. an installed Omeka S is refused; the deprecated --force empties its database first
+        if ($this->isInstalled($targetPath, ['basePath' => $targetPath])) {
             if (!$force) {
                 throw new Exception(
-                    "Omeka S is already installed at {$targetPath}. Pass --force to reset it "
-                    . '(this deletes all data), or --skip core to deploy onto it.'
+                    "Omeka S is already installed at {$targetPath}. Use --skip core to deploy onto it, "
+                    . "or empty its database with 'omeka-s-cli db:clear --force' to install it again."
                 );
             }
-            $this->reporter->note('Resetting the database (dropping all tables) ...');
-            $this->dropAllTables($pdo);
+            $this->reporter->warning(
+                "Resetting an installed Omeka S with --force is deprecated and will be removed in 2.0: "
+                . "run 'omeka-s-cli db:clear --force' first."
+            );
+            $this->runSubcommand('db:clear', fn ($c) => $c->execute(true));
         }
 
         // 4. install the core (in-process, empty database)
@@ -93,6 +87,27 @@ class CoreInstaller
                 $admin->getPassword(),
             );
         });
+    }
+
+    /**
+     * The database for a database.ini that configures none: the deploy's --db-* options over what the file
+     * holds (Omeka's template holds nothing).
+     *
+     * @param array<string, ?string> $databaseOptions
+     *
+     * @throws InvalidArgumentException When options are missing, naming the deploy's options
+     */
+    private function databaseFromOptions(string $targetPath, array $databaseOptions): DatabaseConfig
+    {
+        try {
+            return DatabaseConfig::fromOmekaPath($targetPath, $databaseOptions);
+        } catch (InvalidArgumentException $e) {
+            throw new InvalidArgumentException(
+                $e->getMessage() . ' The deploy takes the database from --db-name, --db-user and --db-password.',
+                0,
+                $e
+            );
+        }
     }
 
     /**
@@ -123,17 +138,17 @@ class CoreInstaller
         $version = $blueprint->preferredOmekaVersion() ?? 'latest';
         $from = $blueprint->installSource() !== null ? ' from ' . basename($blueprint->installSource()) : '';
         $this->reporter->note("Would ensure the Omeka S core ({$version}) is downloaded{$from} and installed");
-        $this->reporter->note('Would write database.ini if missing, and reset the database if it is already installed (with --force)');
+        $this->reporter->note('Would write database.ini if it configures no database, and install Omeka S (an installed one is refused; --force resets it, deprecated)');
     }
 
     /**
      * Refuse to deploy onto an already-installed instance without --force; refuse a sync onto one
      * that is not installed at all.
      */
-    public function assertExistingInstallDeployable(DatabaseConfig $database, bool $force): void
+    public function assertExistingInstallDeployable(bool $force): void
     {
         $path = $this->command->resolveOmekaPath();
-        if (!$this->hasOmekaTables($this->connect($database))) {
+        if (!$this->isInstalled($path)) {
             throw new Exception("Omeka S is not installed at {$path}. Omit '--skip core' to install it.");
         }
         if (!$force) {
@@ -141,40 +156,26 @@ class CoreInstaller
         }
     }
 
-    // ── database helpers (raw PDO, no Omeka bootstrap) ────────────────────────────────────────────
-
-    /** A connection to the deploy's database, with what to do when there is none. */
-    private function connect(DatabaseConfig $database): PDO
+    /**
+     * Whether Omeka S is installed at $path: core:status --is-installed's answer (0 yes, 1 no). It runs in
+     * a child process because this process must not start Omeka S yet: the reset and the in-process
+     * core:install would see a stale "installed" status, and the module phase reads the module list.
+     *
+     * @param array<string, mixed> $globalOverrides Global options for the child (e.g. its basePath)
+     *
+     * @throws Exception When core:status could not tell (its own error was printed above)
+     */
+    private function isInstalled(string $path, array $globalOverrides = []): bool
     {
-        try {
-            return $database->connect();
-        } catch (Throwable $e) {
-            throw new Exception(
-                "Cannot connect to database '{$database->getDbname()}' at '{$database->getHost()}'. "
-                . 'Create it and grant access before deploying (deploy does not create databases). '
-                . 'Original error: ' . $e->getMessage()
-            );
-        }
-    }
-
-    private function hasOmekaTables(PDO $pdo): bool
-    {
-        $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-        // "setting" is a core Omeka S table; its presence means the schema is installed
-        return in_array('setting', $tables, true);
-    }
-
-    private function dropAllTables(PDO $pdo): void
-    {
-        $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-        if (!$tables) {
-            return;
-        }
-        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-        foreach ($tables as $table) {
-            $pdo->exec('DROP TABLE IF EXISTS `' . str_replace('`', '', $table) . '`');
-        }
-        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+        $exitCode = $this->command->runInNewProcess(['core:status', '--is-installed'], [...$globalOverrides, 'nested' => true]);
+        return match ($exitCode) {
+            0 => true,
+            1 => false,
+            default => throw new Exception(
+                "Could not check whether Omeka S is installed at {$path} (core:status exited with {$exitCode}). "
+                . 'If its database does not exist yet, create it and grant access first: deploy does not create databases.'
+            ),
+        };
     }
 
     private function runSubcommand(string $name, callable $call): void

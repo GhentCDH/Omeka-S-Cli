@@ -5,6 +5,7 @@ namespace OSC\Omeka;
 use Exception;
 use OSC\Cli\Reporter;
 use OSC\Exceptions\OmekaNeedsMigrationException;
+use OSC\Exceptions\OmekaDatabaseUnreachableException;
 use OSC\Exceptions\OmekaNotInstalledException;
 use OSC\Helper\OmekaVersion;
 use OSC\Helper\Path;
@@ -121,8 +122,9 @@ class OmekaContext
     /**
      * The running Omeka S, installed, with the identity of an active global administrator.
      *
-     * @throws OmekaNotInstalledException When Omeka S is not installed
-     * @throws Exception                  When no administrator identity can be set
+     * @throws OmekaNotInstalledException        When Omeka S is not installed
+     * @throws OmekaDatabaseUnreachableException When its database can't be reached
+     * @throws Exception                         When no administrator identity can be set
      */
     public function installedInstance(): OmekaInstance
     {
@@ -139,9 +141,10 @@ class OmekaContext
      * command works on (AbstractCommand::getOmekaInstance(), extension commands); only core:migrate takes
      * installedInstance().
      *
-     * @throws OmekaNotInstalledException   When Omeka S is not installed
-     * @throws OmekaNeedsMigrationException When database migrations are pending
-     * @throws Exception                    When no administrator identity can be set
+     * @throws OmekaNotInstalledException        When Omeka S is not installed
+     * @throws OmekaDatabaseUnreachableException When its database can't be reached
+     * @throws OmekaNeedsMigrationException      When database migrations are pending
+     * @throws Exception                         When no administrator identity can be set
      */
     public function readyInstance(): OmekaInstance
     {
